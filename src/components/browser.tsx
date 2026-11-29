@@ -1,0 +1,536 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { ExternalLink, Heart, RefreshCw, Search, Tv, X } from "lucide-react";
+import {
+  CHANNEL_URL,
+  findTrack,
+  groupByArtist,
+  queryTracks,
+  type BrowseFilters,
+  type IndexedTrack,
+} from "@/lib/catalog";
+import { refreshCatalog, useChannelSearch, useLiveCatalog } from "@/lib/live-catalog";
+import { touchRecent, useLibrary } from "@/lib/library";
+import { SongRow } from "@/components/song-card";
+import { Wordmark } from "@/components/wordmark";
+import { LangSwitch } from "@/components/lang-switch";
+import { BRAND, formatStamp, useI18n } from "@/lib/i18n";
+import { embedUrl, openYouTube } from "@/lib/youtube";
+
+export function Browser({
+  mode,
+  filters,
+  onChange,
+}: {
+  mode: "desk" | "tv";
+  filters: BrowseFilters;
+  onChange: (next: BrowseFilters) => void;
+}) {
+  const tv = mode === "tv";
+  const live = useLiveCatalog();
+  const { copy, locale } = useI18n();
+  const { favs, recent, ready, toggleFav, isFav } = useLibrary();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const songTotal = live.tracks.filter((track) => track.kind === "song").length;
+  const items = queryTracks(filters, favs, live.tracks);
+  const remoteOn =
+    filters.kind !== "fav" && !filters.artist && items.length === 0 && filters.q.trim().length >= 3;
+  const remote = useChannelSearch(filters.q, remoteOn);
+  const remoteTracks = remote.tracks.filter((track) => track.kind === "song");
+  const usingRemote = remoteOn && remoteTracks.length > 0;
+  const shown = usingRemote ? remoteTracks : items;
+  const bandView = filters.view === "bands" && !filters.q.trim() && !usingRemote;
+  const grouped = bandView ? groupByArtist(shown, copy.classic, locale) : [];
+  const active = activeId ? findTrack(activeId, live.tracks) ?? shown.find((track) => track.id === activeId) : undefined;
+  const recentTracks = recent
+    .map((id) => findTrack(id, live.tracks))
+    .filter((track): track is IndexedTrack => Boolean(track && track.kind === "song"));
+  const showRecent = !tv && !active && !filters.q && !filters.artist && filters.kind === "song" && filters.view === "list" && recentTracks.length > 0;
+  const favCount = live.tracks.filter((track) => track.kind === "song" && favs.includes(track.id)).length;
+  const modeKey = filters.kind === "fav" ? "fav" : filters.view === "bands" ? "bands" : "song";
+  const artistLabel = filters.artist
+    ? (live.tracks.find((track) => track.artistKey === filters.artist)?.artist ?? filters.artist)
+    : "";
+
+  useEffect(() => {
+    if (!activeId) return;
+    touchRecent(activeId);
+    const node = stageRef.current;
+    if (!node) return;
+    const box = node.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) node.scrollIntoView({ block: "start" });
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!tv) return;
+    function onKey(event: KeyboardEvent) {
+      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl?.dataset.tv === "search" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+      const nodes = [...document.querySelectorAll<HTMLElement>("[data-tv]")];
+      if (!nodes.length) return;
+      event.preventDefault();
+      const cards = nodes.filter((el) => el.dataset.tv === "card");
+      const chips = nodes.filter((el) => el.dataset.tv === "chip");
+      const search = nodes.find((el) => el.dataset.tv === "search");
+      const focusAt = (el?: HTMLElement) => el?.focus();
+      if (!activeEl || !nodes.includes(activeEl)) {
+        focusAt(search ?? nodes[0]);
+        return;
+      }
+      if (activeEl.dataset.tv === "search") {
+        if (event.key === "ArrowDown") focusAt(chips[0] ?? cards[0]);
+        return;
+      }
+      if (activeEl.dataset.tv === "chip") {
+        const index = chips.indexOf(activeEl);
+        if (event.key === "ArrowLeft") focusAt(chips[index - 1] ?? activeEl);
+        if (event.key === "ArrowRight") focusAt(chips[index + 1] ?? activeEl);
+        if (event.key === "ArrowUp") focusAt(search);
+        if (event.key === "ArrowDown") focusAt(cards[0]);
+        return;
+      }
+      const index = cards.indexOf(activeEl);
+      if (index < 0) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowUp") focusAt(index === 0 ? (chips[0] ?? search) : cards[index - 1]);
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") focusAt(cards[index + 1] ?? activeEl);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tv, shown.length, grouped.length, filters.artist, filters.kind, filters.q, filters.view]);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const first = shown[0];
+    if (first) setActiveId(first.id);
+  }
+
+  function setMode(next: "song" | "bands" | "fav") {
+    if (next === "bands") onChange({ ...filters, kind: "song", view: "bands" });
+    else if (next === "fav") onChange({ ...filters, kind: "fav", view: "list" });
+    else onChange({ ...filters, kind: "song", view: "list" });
+  }
+
+  const countLabel = usingRemote ? copy.onYoutube(shown.length) : copy.songCount(shown.length);
+  const subs = live.channel && live.channel.subscribers > 0 ? copy.subs(live.channel.subscribers) : "";
+  const status =
+    live.source === "youtube" && live.fetchedAt
+      ? copy.liveNote(formatStamp(live.fetchedAt, locale))
+      : live.offline
+        ? copy.offlineNote
+        : copy.snapshotNote;
+
+  useEffect(() => {
+    document.title = copy.appName;
+  }, [copy.appName]);
+
+  const letters: string[] = [];
+  for (const group of grouped) {
+    const letter = group.label.trim().charAt(0).toLocaleUpperCase(locale === "en" ? "en" : locale === "de" ? "de" : "ru");
+    if (letter && !letters.includes(letter)) letters.push(letter);
+  }
+
+  return (
+    <div className={tv ? "min-h-screen bg-night text-cream" : "min-h-screen"}>
+      <header
+        className={
+          active
+            ? tv
+              ? "border-b border-cream/15"
+              : "border-b border-line"
+            : tv
+              ? "sticky top-0 z-30 border-b border-cream/15 bg-night"
+              : "sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm"
+        }
+      >
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Wordmark tone={tv ? "dark" : "light"} to={tv ? "/tv" : "/"} />
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <LangSwitch tone={tv ? "dark" : "light"} />
+              {tv ? (
+                <Link
+                  to="/"
+                  className="inline-flex h-11 items-center rounded-full border border-cream/20 px-3 text-sm font-medium text-cream"
+                >
+                  {copy.normal}
+                </Link>
+              ) : (
+                <Link
+                  to="/tv"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-cream px-3 text-sm font-medium text-ink"
+                >
+                  <Tv className="size-4" />
+                  <span className="hidden sm:inline">{copy.tvMode}</span>
+                  <span className="sm:hidden">{copy.tvShort}</span>
+                </Link>
+              )}
+              <a
+                href={CHANNEL_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={copy.channel}
+                className={`inline-flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium ${
+                  tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink"
+                }`}
+              >
+                {live.channel?.avatar ? (
+                  <img src={live.channel.avatar} alt="" width={24} height={24} className="size-6 rounded-full object-cover" />
+                ) : (
+                  <ExternalLink className="size-4" />
+                )}
+                <span className="hidden md:inline">{copy.channel}</span>
+              </a>
+            </div>
+          </div>
+          <form onSubmit={submit}>
+            <label className="sr-only" htmlFor="song-search">
+              {copy.searchLabel}
+            </label>
+            <div className="relative">
+              <Search
+                className={`pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 ${tv ? "text-gold" : "text-muted"}`}
+              />
+              <input
+                id="song-search"
+                data-tv="search"
+                value={filters.q}
+                onChange={(event) => onChange({ ...filters, q: event.target.value })}
+                placeholder={copy.searchPlaceholder}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                className={`w-full rounded-2xl border pr-12 pl-12 text-base outline-none ${
+                  tv
+                    ? "h-12 border-cream/20 bg-panel text-cream placeholder:text-cream/45 focus-visible:border-gold"
+                    : "h-12 border-line bg-cream text-ink placeholder:text-muted focus-visible:border-wood"
+                }`}
+              />
+              {filters.q ? (
+                <button
+                  type="button"
+                  aria-label={copy.clearSearch}
+                  onClick={() => onChange({ ...filters, q: "" })}
+                  className={`absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full ${
+                    tv ? "text-cream" : "text-ink"
+                  }`}
+                >
+                  <X className="size-5" />
+                </button>
+              ) : null}
+            </div>
+          </form>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              className={`flex rounded-full p-1 ${tv ? "bg-panel" : "border border-line bg-cream"}`}
+              role="tablist"
+              aria-label={copy.kindLabel}
+            >
+              {(
+                [
+                  ["song", copy.songs],
+                  ["bands", copy.bands],
+                  ["fav", copy.favorites],
+                ] as const
+              ).map(([key, label]) => {
+                const selected = modeKey === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    data-tv="chip"
+                    onClick={() => setMode(key)}
+                    className={`h-11 flex-1 rounded-full px-3 text-sm font-medium sm:flex-none sm:px-4 ${
+                      selected ? "bg-wood text-cream" : tv ? "text-cream" : "text-muted"
+                    }`}
+                  >
+                    {label}
+                    {key === "fav" && favCount ? ` ${favCount}` : ""}
+                  </button>
+                );
+              })}
+            </div>
+            {filters.view === "list" ? (
+              <label className={`flex items-center gap-2 text-sm ${tv ? "text-cream/75" : "text-muted"}`}>
+                <span className="sr-only">{copy.sortLabel}</span>
+                <select
+                  value={filters.sort}
+                  onChange={(event) => onChange({ ...filters, sort: event.target.value as BrowseFilters["sort"] })}
+                  className={`h-11 rounded-full border px-3 text-sm font-medium ${
+                    tv ? "border-cream/20 bg-panel text-cream" : "border-line bg-cream text-ink"
+                  }`}
+                >
+                  <option value="pop">{copy.sortPop}</option>
+                  <option value="new">{copy.sortNew}</option>
+                  <option value="az">{copy.sortAz}</option>
+                </select>
+              </label>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {active && active.kind === "song" ? (
+        <div
+          ref={stageRef}
+          className={`sticky top-0 z-30 border-b ${tv ? "border-cream/15 bg-night" : "border-line bg-paper"}`}
+        >
+          <div className="mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3">
+            <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood"}`}>{copy.nowPlaying}</p>
+            <div className="overflow-hidden rounded-xl bg-night">
+              <iframe
+                key={active.id}
+                className="aspect-video w-full"
+                src={embedUrl(active.id)}
+                title={active.song}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+            </div>
+            <p className={`text-xs ${tv ? "text-cream/70" : "text-muted"}`}>{copy.viewHint}</p>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <p className={`truncate text-xs font-semibold ${tv ? "text-gold" : "text-wood"}`}>
+                  {active.artist || copy.classic}
+                </p>
+                <p className="truncate font-display text-lg leading-snug">{active.song}</p>
+              </div>
+              <button
+                type="button"
+                aria-pressed={isFav(active.id)}
+                aria-label={isFav(active.id) ? copy.removeFav : copy.addFav}
+                onClick={() => toggleFav(active.id)}
+                className={`flex size-11 items-center justify-center rounded-full border ${
+                  tv ? "border-cream/20" : "border-line bg-cream"
+                } ${isFav(active.id) ? "text-wood" : tv ? "text-cream" : "text-ink"}`}
+              >
+                <Heart className="size-5" fill={isFav(active.id) ? "currentColor" : "none"} />
+              </button>
+              <button
+                type="button"
+                aria-label={copy.openYoutube}
+                onClick={() => openYouTube(active.id)}
+                className={`inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium ${
+                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink"
+                }`}
+              >
+                <ExternalLink className="size-4" />
+                <span className="hidden sm:inline">{copy.openYoutube}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={copy.closePlayer}
+                onClick={() => setActiveId(null)}
+                className={`flex size-11 items-center justify-center rounded-full ${tv ? "text-cream" : "text-ink"}`}
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
+        {!active ? (
+          <div className="flex items-center gap-3">
+            <img src="/brand/badge.jpg" alt="" width={64} height={64} className="size-11 shrink-0 rounded-full object-cover" />
+            <p className={`text-sm ${tv ? "text-cream/75" : "text-muted"}`}>
+              {tv ? copy.taglineTv : copy.taglineDesk({ name: BRAND, songs: songTotal, subs })}
+            </p>
+          </div>
+        ) : null}
+
+        {filters.artist ? (
+          <button
+            type="button"
+            onClick={() => onChange({ ...filters, artist: "" })}
+            className={`inline-flex h-11 w-fit items-center gap-2 rounded-full px-4 text-sm font-medium ${
+              tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink"
+            }`}
+          >
+            {artistLabel}
+            <X className="size-4" />
+          </button>
+        ) : null}
+
+        {showRecent ? (
+          <section className="flex flex-col gap-2">
+            <h2 className="font-display text-lg">{copy.recent}</h2>
+            <div className="edge-scroll -mx-4 flex gap-2 overflow-x-auto px-4">
+              {recentTracks.slice(0, 8).map((track) => (
+                <button
+                  key={track.id}
+                  type="button"
+                  onClick={() => setActiveId(track.id)}
+                  className="flex h-11 max-w-64 shrink-0 items-center rounded-full border border-line bg-cream px-4 text-sm"
+                >
+                  <span className="truncate">
+                    {track.artist ? `${track.artist} · ` : ""}
+                    {track.song}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className={`font-display ${tv ? "text-3xl" : "text-2xl"}`}>
+            {filters.kind === "fav"
+              ? copy.favorites
+              : filters.q
+                ? copy.hits
+                : filters.view === "bands" && !filters.q
+                  ? copy.bandsTitle
+                  : filters.sort === "new"
+                    ? copy.newOnChannel
+                    : filters.sort === "az"
+                      ? copy.azTitle
+                      : copy.popular}
+          </h2>
+          <p className={`text-sm tabular-nums ${tv ? "text-cream/70" : "text-muted"}`} aria-live="polite">
+            {filters.kind === "fav" && !ready ? "" : countLabel}
+          </p>
+        </div>
+
+        {bandView && letters.length > 1 ? (
+          <nav className="edge-scroll -mx-4 flex gap-1 overflow-x-auto px-4" aria-label={copy.bands}>
+            {letters.map((letter) => (
+              <a
+                key={letter}
+                href={`#band-${letter}`}
+                className={`flex size-11 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${
+                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink"
+                }`}
+              >
+                {letter}
+              </a>
+            ))}
+          </nav>
+        ) : null}
+
+        {filters.kind === "fav" && ready && shown.length === 0 ? (
+          <Empty tv={tv} title={copy.favEmptyTitle} text={copy.favEmptyText} />
+        ) : null}
+
+        {filters.kind !== "fav" && items.length === 0 ? (
+          remoteOn && remote.status !== "done" ? (
+            <Empty tv={tv} title={copy.searchingTitle} text={copy.searchingText(filters.q.trim())} />
+          ) : remoteTracks.length === 0 ? (
+            <Empty
+              tv={tv}
+              title={filters.q ? copy.nothingFor(filters.q) : copy.noSongs}
+              text={copy.tryOther}
+              action={
+                filters.q || filters.artist ? (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ ...filters, q: "", artist: "" })}
+                    className="inline-flex h-11 items-center rounded-full bg-wood px-4 font-medium text-cream"
+                  >
+                    {copy.resetFilters}
+                  </button>
+                ) : null
+              }
+            />
+          ) : null
+        ) : null}
+
+        {usingRemote ? <p className={tv ? "text-cream/80" : "text-muted"}>{copy.foundOnYoutube}</p> : null}
+
+        {bandView ? (
+          <div className="flex flex-col gap-5">
+            {grouped.map((group) => {
+              const letter = group.label
+                .trim()
+                .charAt(0)
+                .toLocaleUpperCase(locale === "en" ? "en" : locale === "de" ? "de" : "ru");
+              const first = grouped.find((item) => {
+                const mark = item.label
+                  .trim()
+                  .charAt(0)
+                  .toLocaleUpperCase(locale === "en" ? "en" : locale === "de" ? "de" : "ru");
+                return mark === letter;
+              });
+              return (
+                <section key={group.key || "classic"} id={first?.key === group.key ? `band-${letter}` : undefined} className="flex flex-col gap-1.5">
+                  <h3 className="flex items-baseline justify-between gap-3 px-1">
+                    <span className="font-display text-xl">{group.label}</span>
+                    <span className={`text-sm tabular-nums ${tv ? "text-cream/60" : "text-muted"}`}>{group.songs.length}</span>
+                  </h3>
+                  {group.songs.map((track) => (
+                    <SongRow
+                      key={track.id}
+                      track={track}
+                      fav={favs.includes(track.id)}
+                      active={activeId === track.id}
+                      onPlay={setActiveId}
+                      onFav={toggleFav}
+                      tv={tv}
+                    />
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {shown.map((track) => (
+              <SongRow
+                key={track.id}
+                track={track}
+                fav={favs.includes(track.id)}
+                active={activeId === track.id}
+                onPlay={setActiveId}
+                onFav={toggleFav}
+                tv={tv}
+              />
+            ))}
+          </div>
+        )}
+
+        <footer className={`flex flex-wrap items-center gap-3 pt-2 pb-6 text-sm ${tv ? "text-cream/55" : "text-muted"}`}>
+          <p>
+            {status}. {copy.disclaimer}
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshCatalog(true)}
+            disabled={live.refreshing}
+            className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 font-medium disabled:opacity-60 ${
+              tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink"
+            }`}
+          >
+            <RefreshCw className={`size-4 ${live.refreshing ? "motion-safe:animate-spin" : ""}`} />
+            {live.refreshing ? copy.refreshing : copy.refresh}
+          </button>
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+function Empty({
+  title,
+  text,
+  action,
+  tv,
+}: {
+  title: string;
+  text: string;
+  action?: ReactNode;
+  tv: boolean;
+}) {
+  return (
+    <div className={`rounded-2xl border px-5 py-8 ${tv ? "border-cream/15 bg-panel" : "border-line bg-cream"}`}>
+      <h3 className="font-display text-2xl">{title}</h3>
+      <p className={`mt-2 max-w-lg ${tv ? "text-cream/75" : "text-muted"}`}>{text}</p>
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
+  );
+}

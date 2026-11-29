@@ -1,0 +1,289 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { ArrowLeft, Check, Copy, Heart, MonitorPlay, Smartphone, Tv } from "lucide-react";
+import { QrCode } from "@/components/qr-code";
+import { SongCard } from "@/components/song-card";
+import { LangSwitch } from "@/components/lang-switch";
+import { localizeAge, useI18n } from "@/lib/i18n";
+import {
+  findTrack,
+  formatDuration,
+  formatViews,
+  relatedTracks,
+  tvSearchPhrase,
+} from "@/lib/catalog";
+import { touchRecent, useLibrary } from "@/lib/library";
+import { useLiveCatalog, useVideoFacts } from "@/lib/live-catalog";
+import { copyText, embedUrl, openYouTube, shareYouTube, watchUrl } from "@/lib/youtube";
+
+export const Route = createFileRoute("/song/$id")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    tv: search.tv === "1" ? ("1" as const) : undefined,
+  }),
+  head: ({ params }) => {
+    const track = findTrack(params.id);
+    const title = track
+      ? `${track.artist ? `${track.artist} – ` : ""}${track.song} · Gitarren-Karaoke`
+      : "Song nicht gefunden · Gitarren-Karaoke";
+    return { meta: [{ title }] };
+  },
+  component: SongPage,
+});
+
+function SongPage() {
+  const { id } = Route.useParams();
+  const { tv } = Route.useSearch();
+  const live = useLiveCatalog();
+  const facts = useVideoFacts(id);
+  const track = findTrack(id, live.tracks);
+  const dark = tv === "1";
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [help, setHelp] = useState(false);
+  const [copied, setCopied] = useState<"phrase" | "link" | "">("");
+  const [shareNote, setShareNote] = useState("");
+  const [mobile, setMobile] = useState(false);
+  const { favs, isFav, toggleFav } = useLibrary();
+  const { copy, locale } = useI18n();
+
+  useEffect(() => {
+    if (track) touchRecent(track.id);
+  }, [track]);
+
+  useEffect(() => {
+    setMobile(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+  }, []);
+
+  useEffect(() => {
+    if (!track) {
+      document.title = live.settled ? copy.notFoundTitle : copy.searchingSong;
+      return;
+    }
+    const name = `${track.artist ? `${track.artist} – ` : ""}${track.song}`;
+    document.title = `${name} · ${copy.appName}`;
+  }, [track, live.settled, copy]);
+
+  if (!track) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 px-6 text-center">
+        <LangSwitch />
+        <h1 className="font-display text-4xl">{live.settled ? copy.notFoundTitle : copy.searchingSong}</h1>
+        <p className="text-muted">{live.settled ? copy.notFoundText : copy.searchingSongText}</p>
+        <Link to="/" className="inline-flex h-12 items-center rounded-full bg-wood px-5 font-medium text-cream">
+          {copy.backSearch}
+        </Link>
+      </main>
+    );
+  }
+
+  const phrase = tvSearchPhrase(track);
+  const related = relatedTracks(track, live.tracks);
+  const youtube = watchUrl(track.id);
+  const views = facts && facts.views > 0 ? facts.views : track.views;
+  const when = localizeAge(facts?.published || track.age, locale);
+
+  async function onShare() {
+    const result = await shareYouTube(track!.id, track!.song);
+    if (result === "copied") setShareNote(copy.linkCopied);
+    else if (result === "failed") setShareNote(copy.linkFailed);
+    else setShareNote("");
+  }
+
+  async function onCopy(kind: "phrase" | "link", value: string) {
+    const ok = await copyText(value);
+    if (!ok) return;
+    setCopied(kind);
+    window.setTimeout(() => setCopied(""), 1600);
+  }
+
+  return (
+    <div className={dark ? "min-h-screen bg-night text-cream" : "min-h-screen"}>
+      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to={dark ? "/tv" : "/"}
+            className={`inline-flex h-11 w-fit items-center gap-2 rounded-full px-3 text-sm font-medium ${
+              dark ? "text-cream" : "text-ink"
+            }`}
+          >
+            <ArrowLeft className="size-4" />
+            {dark ? copy.backTv : copy.backSearch}
+          </Link>
+          <LangSwitch tone={dark ? "dark" : "light"} />
+        </div>
+
+        <div ref={stageRef} className="overflow-hidden rounded-2xl bg-night">
+          <iframe
+            className="aspect-video w-full"
+            src={embedUrl(track.id)}
+            title={track.song}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+        <p className={`-mt-3 text-xs ${dark ? "text-cream/70" : "text-muted"}`}>{copy.viewHint}</p>
+
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className={`text-sm font-semibold ${dark ? "text-gold" : "text-wood"}`}>
+              {track.artist || copy.classic}
+              {track.kind === "short" ? " · Short" : ""}
+            </p>
+            <h1 className={`font-display text-4xl italic sm:text-5xl ${dark ? "text-cream" : "text-ink"}`}>
+              {track.song}
+            </h1>
+            <p className={`mt-2 text-sm tabular-nums ${dark ? "text-cream/70" : "text-muted"}`}>
+              {formatDuration(track.seconds)} · {formatViews(views, locale)}
+              {when ? ` · ${when}` : ""}
+              {facts?.owner ? ` · ${facts.owner}` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-pressed={isFav(track.id)}
+            aria-label={isFav(track.id) ? copy.removeFav : copy.addFav}
+            onClick={() => toggleFav(track.id)}
+            className={`flex size-12 shrink-0 items-center justify-center rounded-full border ${
+              dark ? "border-cream/20" : "border-line bg-cream"
+            } ${isFav(track.id) ? "text-wood" : dark ? "text-cream" : "text-ink"}`}
+          >
+            <Heart className="size-5" fill={isFav(track.id) ? "currentColor" : "none"} />
+          </button>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          <Action
+            dark={dark}
+            primary
+            icon={<MonitorPlay className="size-5" />}
+            title={copy.fullscreen}
+            text={dark ? copy.playHereTv : copy.playHereDesk}
+            onClick={() => stageRef.current?.requestFullscreen?.().catch(() => undefined)}
+          />
+          <Action
+            dark={dark}
+            icon={<Smartphone className="size-5" />}
+            title={mobile ? copy.ytApp : copy.openYoutube}
+            text={mobile ? copy.ytAppText : copy.openYoutubeText}
+            onClick={() => openYouTube(track.id)}
+          />
+          <Action
+            dark={dark}
+            icon={<Tv className="size-5" />}
+            title={copy.toTv}
+            text={copy.toTvText}
+            onClick={() => setHelp((value) => !value)}
+          />
+        </div>
+
+        {help ? (
+          <section className={`grid gap-5 rounded-2xl border p-4 sm:grid-cols-[12rem_1fr] sm:p-5 ${dark ? "border-cream/15 bg-panel" : "border-line bg-cream"}`}>
+            <QrCode value={youtube} label={copy.qrLabel(track.song)} />
+            <div className="flex flex-col gap-4">
+              <div>
+                <h2 className="font-display text-2xl">{copy.howToTv}</h2>
+                <ol className={`mt-2 list-decimal space-y-1 pl-5 text-sm ${dark ? "text-cream/80" : "text-muted"}`}>
+                  <li>{copy.step1}</li>
+                  <li>{copy.step2}</li>
+                  <li>{copy.step3}</li>
+                </ol>
+              </div>
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">{copy.searchPhrase}</p>
+                <p className={`rounded-xl px-3 py-2 text-sm ${dark ? "bg-night" : "bg-paper"}`}>{phrase}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onCopy("phrase", phrase)}
+                    className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium ${dark ? "bg-wood text-cream" : "bg-ink text-cream"}`}
+                  >
+                    {copied === "phrase" ? <Check className="size-4" /> : <Copy className="size-4" />}
+                    {copied === "phrase" ? copy.copied : copy.copyPhrase}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCopy("link", youtube)}
+                    className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium ${dark ? "border-cream/20" : "border-line"}`}
+                  >
+                    {copied === "link" ? <Check className="size-4" /> : <Copy className="size-4" />}
+                    {copied === "link" ? copy.copied : copy.ytLink}
+                  </button>
+                  {!dark ? (
+                    <Link
+                      to="/tv"
+                      className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium"
+                    >
+                      <MonitorPlay className="size-4" />
+                      {copy.tvMode}
+                    </Link>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={onShare}
+            className={`inline-flex h-11 items-center rounded-full border px-4 text-sm font-medium ${dark ? "border-cream/20" : "border-line bg-cream"}`}
+          >
+            {copy.share}
+          </button>
+          {shareNote ? <p className={`text-sm ${dark ? "text-cream/70" : "text-muted"}`}>{shareNote}</p> : null}
+          <p className={`text-sm ${dark ? "text-cream/60" : "text-muted"}`}>
+            {copy.openDirect}
+          </p>
+        </div>
+
+        {related.length > 0 ? (
+          <section className="flex flex-col gap-3 pb-8">
+            <h2 className="font-display text-2xl">{copy.moreFrom(track.artist)}</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {related.map((item) => (
+                <SongCard key={item.id} track={item} fav={favs.includes(item.id)} onFav={toggleFav} tv={dark} />
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </main>
+    </div>
+  );
+}
+
+function Action({
+  title,
+  text,
+  icon,
+  onClick,
+  dark,
+  primary = false,
+}: {
+  title: string;
+  text: string;
+  icon: ReactNode;
+  onClick: () => void;
+  dark: boolean;
+  primary?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex min-h-20 flex-col items-start gap-1 rounded-2xl px-4 py-3 text-left ${
+        primary
+          ? "bg-wood text-cream"
+          : dark
+            ? "border border-cream/15 bg-panel text-cream"
+            : "border border-line bg-cream text-ink"
+      }`}
+    >
+      <span className="flex items-center gap-2 font-medium">
+        {icon}
+        {title}
+      </span>
+      <span className={`text-sm ${primary ? "text-cream/85" : dark ? "text-cream/70" : "text-muted"}`}>{text}</span>
+    </button>
+  );
+}

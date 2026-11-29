@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Gitarren-Karaoke",
+      "hasCanvas": false,
+      "bodyTextLen": 3579,
+      "bodyTextHash": "a0c12e1482a9a1a2f76dc3b13629dc86e0e5ba83e1e4ef28e067fd685ddaef50",
+      "bodyTextPrefix": "Gitarren-Karaoke PayPodBoy EN RU DE TV-Modus Kanal Song oder Ban",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Gitarren-Karaoke",
+      "hasCanvas": false,
+      "bodyTextLen": 3579,
+      "bodyTextHash": "56421e3b482d01b8b3317415d3ebb074dc153d2f4bcce2f7379901c1ba9119bd",
+      "bodyTextPrefix": "Gitarren-Karaoke PayPodBoy EN RU DE TV Song oder Band suchen Son",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
