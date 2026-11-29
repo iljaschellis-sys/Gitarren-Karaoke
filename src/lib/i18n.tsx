@@ -94,6 +94,10 @@ export type Copy = {
   openDirect: string;
   moreFrom: (artist: string) => string;
   qrLabel: (song: string) => string;
+  themeDark: string;
+  themeLight: string;
+  darkTheme: string;
+  lightTheme: string;
   langName: Record<Locale, string>;
 };
 
@@ -278,6 +282,10 @@ const copy: Record<Locale, Copy> = {
     openDirect: "Startet das Video hier nicht, öffne es direkt in YouTube.",
     moreFrom: (artist) => `Mehr von ${artist}`,
     qrLabel: (song) => `QR-Code für ${song} auf YouTube`,
+    themeDark: "Dunkel",
+    themeLight: "Hell",
+    darkTheme: "Dunkles Design aktivieren",
+    lightTheme: "Helles Design aktivieren",
     langName,
   },
   en: {
@@ -367,6 +375,10 @@ const copy: Record<Locale, Copy> = {
     openDirect: "If the video does not start here, open it directly on YouTube.",
     moreFrom: (artist) => `More from ${artist}`,
     qrLabel: (song) => `QR code for ${song} on YouTube`,
+    themeDark: "Dark",
+    themeLight: "Light",
+    darkTheme: "Switch to dark theme",
+    lightTheme: "Switch to light theme",
     langName,
   },
   ru: {
@@ -456,6 +468,10 @@ const copy: Record<Locale, Copy> = {
     openDirect: "Если видео здесь не запускается, откройте его прямо в YouTube.",
     moreFrom: (artist) => `Ещё от ${artist}`,
     qrLabel: (song) => `QR-код для ${song} на YouTube`,
+    themeDark: "Тёмная",
+    themeLight: "Светлая",
+    darkTheme: "Включить тёмную тему",
+    lightTheme: "Включить светлую тему",
     langName,
   },
 };

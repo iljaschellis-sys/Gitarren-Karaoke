@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Copy, Heart, MonitorPlay, Smartphone, Tv } from "luci
 import { QrCode } from "@/components/qr-code";
 import { SongCard } from "@/components/song-card";
 import { LangSwitch } from "@/components/lang-switch";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { localizeAge, useI18n } from "@/lib/i18n";
 import {
   findTrack,
@@ -64,10 +65,13 @@ function SongPage() {
 
   if (!track) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 px-6 text-center">
-        <LangSwitch />
+      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 px-6 text-center bg-paper text-ink dark:bg-night dark:text-cream">
+        <div className="flex items-center gap-2">
+          <ThemeSwitch />
+          <LangSwitch />
+        </div>
         <h1 className="font-display text-4xl">{live.settled ? copy.notFoundTitle : copy.searchingSong}</h1>
-        <p className="text-muted">{live.settled ? copy.notFoundText : copy.searchingSongText}</p>
+        <p className="text-muted dark:text-cream/70">{live.settled ? copy.notFoundText : copy.searchingSongText}</p>
         <Link to="/" className="inline-flex h-12 items-center rounded-full bg-wood px-5 font-medium text-cream">
           {copy.backSearch}
         </Link>
@@ -96,19 +100,22 @@ function SongPage() {
   }
 
   return (
-    <div className={dark ? "min-h-screen bg-night text-cream" : "min-h-screen"}>
+    <div className={dark ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}>
       <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             to={dark ? "/tv" : "/"}
             className={`inline-flex h-11 w-fit items-center gap-2 rounded-full px-3 text-sm font-medium ${
-              dark ? "text-cream" : "text-ink"
+              dark ? "text-cream" : "text-ink dark:text-cream"
             }`}
           >
             <ArrowLeft className="size-4" />
             {dark ? copy.backTv : copy.backSearch}
           </Link>
-          <LangSwitch tone={dark ? "dark" : "light"} />
+          <div className="flex items-center gap-2">
+            {!dark ? <ThemeSwitch /> : null}
+            <LangSwitch tone={dark ? "dark" : "light"} />
+          </div>
         </div>
 
         <div ref={stageRef} className="overflow-hidden rounded-2xl bg-night">
@@ -121,18 +128,18 @@ function SongPage() {
             referrerPolicy="strict-origin-when-cross-origin"
           />
         </div>
-        <p className={`-mt-3 text-xs ${dark ? "text-cream/70" : "text-muted"}`}>{copy.viewHint}</p>
+        <p className={`-mt-3 text-xs ${dark ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{copy.viewHint}</p>
 
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className={`text-sm font-semibold ${dark ? "text-gold" : "text-wood"}`}>
+            <p className={`text-sm font-semibold ${dark ? "text-gold" : "text-wood dark:text-gold"}`}>
               {track.artist || copy.classic}
               {track.kind === "short" ? " · Short" : ""}
             </p>
-            <h1 className={`font-display text-4xl italic sm:text-5xl ${dark ? "text-cream" : "text-ink"}`}>
+            <h1 className={`font-display text-4xl italic sm:text-5xl ${dark ? "text-cream" : "text-ink dark:text-cream"}`}>
               {track.song}
             </h1>
-            <p className={`mt-2 text-sm tabular-nums ${dark ? "text-cream/70" : "text-muted"}`}>
+            <p className={`mt-2 text-sm tabular-nums ${dark ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>
               {formatDuration(track.seconds)} · {formatViews(views, locale)}
               {when ? ` · ${when}` : ""}
               {facts?.owner ? ` · ${facts.owner}` : ""}
@@ -144,8 +151,8 @@ function SongPage() {
             aria-label={isFav(track.id) ? copy.removeFav : copy.addFav}
             onClick={() => toggleFav(track.id)}
             className={`flex size-12 shrink-0 items-center justify-center rounded-full border ${
-              dark ? "border-cream/20" : "border-line bg-cream"
-            } ${isFav(track.id) ? "text-wood" : dark ? "text-cream" : "text-ink"}`}
+              dark ? "border-cream/20" : "border-line bg-cream dark:border-cream/20 dark:bg-panel"
+            } ${isFav(track.id) ? "text-wood dark:text-gold" : dark ? "text-cream" : "text-ink dark:text-cream"}`}
           >
             <Heart className="size-5" fill={isFav(track.id) ? "currentColor" : "none"} />
           </button>
@@ -177,12 +184,12 @@ function SongPage() {
         </div>
 
         {help ? (
-          <section className={`grid gap-5 rounded-2xl border p-4 sm:grid-cols-[12rem_1fr] sm:p-5 ${dark ? "border-cream/15 bg-panel" : "border-line bg-cream"}`}>
+          <section className={`grid gap-5 rounded-2xl border p-4 sm:grid-cols-[12rem_1fr] sm:p-5 ${dark ? "border-cream/15 bg-panel" : "border-line bg-cream dark:border-cream/15 dark:bg-panel"}`}>
             <QrCode value={youtube} label={copy.qrLabel(track.song)} />
             <div className="flex flex-col gap-4">
               <div>
                 <h2 className="font-display text-2xl">{copy.howToTv}</h2>
-                <ol className={`mt-2 list-decimal space-y-1 pl-5 text-sm ${dark ? "text-cream/80" : "text-muted"}`}>
+                <ol className={`mt-2 list-decimal space-y-1 pl-5 text-sm ${dark ? "text-cream/80" : "text-muted dark:text-cream/80"}`}>
                   <li>{copy.step1}</li>
                   <li>{copy.step2}</li>
                   <li>{copy.step3}</li>
@@ -190,12 +197,12 @@ function SongPage() {
               </div>
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-medium">{copy.searchPhrase}</p>
-                <p className={`rounded-xl px-3 py-2 text-sm ${dark ? "bg-night" : "bg-paper"}`}>{phrase}</p>
+                <p className={`rounded-xl px-3 py-2 text-sm ${dark ? "bg-night" : "bg-paper dark:bg-night"}`}>{phrase}</p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => onCopy("phrase", phrase)}
-                    className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium ${dark ? "bg-wood text-cream" : "bg-ink text-cream"}`}
+                    className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium ${dark ? "bg-wood text-cream" : "bg-ink text-cream dark:bg-wood dark:text-cream"}`}
                   >
                     {copied === "phrase" ? <Check className="size-4" /> : <Copy className="size-4" />}
                     {copied === "phrase" ? copy.copied : copy.copyPhrase}
@@ -203,7 +210,7 @@ function SongPage() {
                   <button
                     type="button"
                     onClick={() => onCopy("link", youtube)}
-                    className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium ${dark ? "border-cream/20" : "border-line"}`}
+                    className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium ${dark ? "border-cream/20" : "border-line dark:border-cream/20"}`}
                   >
                     {copied === "link" ? <Check className="size-4" /> : <Copy className="size-4" />}
                     {copied === "link" ? copy.copied : copy.ytLink}
@@ -211,7 +218,7 @@ function SongPage() {
                   {!dark ? (
                     <Link
                       to="/tv"
-                      className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium"
+                      className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium dark:border-cream/20"
                     >
                       <MonitorPlay className="size-4" />
                       {copy.tvMode}
@@ -227,12 +234,12 @@ function SongPage() {
           <button
             type="button"
             onClick={onShare}
-            className={`inline-flex h-11 items-center rounded-full border px-4 text-sm font-medium ${dark ? "border-cream/20" : "border-line bg-cream"}`}
+            className={`inline-flex h-11 items-center rounded-full border px-4 text-sm font-medium ${dark ? "border-cream/20" : "border-line bg-cream dark:border-cream/20 dark:bg-panel"}`}
           >
             {copy.share}
           </button>
-          {shareNote ? <p className={`text-sm ${dark ? "text-cream/70" : "text-muted"}`}>{shareNote}</p> : null}
-          <p className={`text-sm ${dark ? "text-cream/60" : "text-muted"}`}>
+          {shareNote ? <p className={`text-sm ${dark ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{shareNote}</p> : null}
+          <p className={`text-sm ${dark ? "text-cream/60" : "text-muted dark:text-cream/60"}`}>
             {copy.openDirect}
           </p>
         </div>
@@ -276,14 +283,14 @@ function Action({
           ? "bg-wood text-cream"
           : dark
             ? "border border-cream/15 bg-panel text-cream"
-            : "border border-line bg-cream text-ink"
+            : "border border-line bg-cream text-ink dark:border-cream/15 dark:bg-panel dark:text-cream"
       }`}
     >
       <span className="flex items-center gap-2 font-medium">
         {icon}
         {title}
       </span>
-      <span className={`text-sm ${primary ? "text-cream/85" : dark ? "text-cream/70" : "text-muted"}`}>{text}</span>
+      <span className={`text-sm ${primary ? "text-cream/85" : dark ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{text}</span>
     </button>
   );
 }

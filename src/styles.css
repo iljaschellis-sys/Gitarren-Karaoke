@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --color-paper: #f3eadf;
@@ -28,6 +29,11 @@
     font-family: var(--font-sans);
     line-height: 1.5;
     min-height: 100%;
+  }
+
+  html.dark body {
+    background: var(--color-night);
+    color: var(--color-cream);
   }
 
   button:not(:disabled),

@@ -25,7 +25,9 @@ export function SongCard({
   return (
     <article
       className={`relative overflow-hidden rounded-2xl border ${
-        tv ? "border-cream/15 bg-panel" : "border-line bg-cream hover:border-wood"
+        tv
+          ? "border-cream/15 bg-panel"
+          : "border-line bg-cream hover:border-wood dark:border-cream/15 dark:bg-panel dark:hover:border-gold/60"
       }`}
     >
       <Link
@@ -60,14 +62,14 @@ export function SongCard({
         </div>
         <div className={`flex flex-col gap-1 p-3 ${tv ? "min-h-24 p-4" : ""}`}>
           {track.artist ? (
-            <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood"}`}>{track.artist}</p>
+            <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>{track.artist}</p>
           ) : (
-            <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood"}`}>{copy.classic}</p>
+            <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>{copy.classic}</p>
           )}
-          <h2 className={`font-display text-lg leading-snug ${tv ? "text-2xl text-cream" : "text-ink"}`}>
+          <h2 className={`font-display text-lg leading-snug ${tv ? "text-2xl text-cream" : "text-ink dark:text-cream"}`}>
             {track.song}
           </h2>
-          <p className={`text-sm tabular-nums ${tv ? "text-cream/70" : "text-muted"}`}>{formatViews(track.views, locale)}</p>
+          <p className={`text-sm tabular-nums ${tv ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{formatViews(track.views, locale)}</p>
         </div>
       </div>
       <button
@@ -76,7 +78,11 @@ export function SongCard({
         aria-label={fav ? copy.removeFav : copy.addFav}
         onClick={() => onFav(track.id)}
         className={`absolute top-2 right-2 z-20 flex size-11 items-center justify-center rounded-full ${
-          fav ? "bg-cream text-wood" : tv ? "bg-night/80 text-cream" : "bg-cream/95 text-ink"
+          fav
+            ? "bg-cream text-wood dark:bg-night/90 dark:text-gold"
+            : tv
+              ? "bg-night/80 text-cream"
+              : "bg-cream/95 text-ink dark:bg-night/85 dark:text-cream"
         }`}
       >
         <Heart className="size-5" fill={fav ? "currentColor" : "none"} />
@@ -109,10 +115,12 @@ export function SongRow({
     <div
       className={`flex items-center gap-1 rounded-xl border pr-1 ${
         active
-          ? "border-wood bg-cream"
+          ? tv
+            ? "border-wood bg-cream"
+            : "border-wood bg-cream dark:border-gold dark:bg-panel"
           : tv
             ? "border-cream/15 bg-panel"
-            : "border-line bg-cream"
+            : "border-line bg-cream dark:border-cream/15 dark:bg-panel"
       }`}
     >
       <button
@@ -145,13 +153,37 @@ export function SongRow({
           </span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col py-1">
-          <span className={`block truncate text-xs font-semibold ${tv && !active ? "text-gold" : "text-wood"}`}>
+          <span
+            className={`block truncate text-xs font-semibold ${
+              tv
+                ? active
+                  ? "text-wood"
+                  : "text-gold"
+                : "text-wood dark:text-gold"
+            }`}
+          >
             {track.artist || copy.classic}
           </span>
-          <span className={`block truncate font-display text-base leading-snug ${tv && !active ? "text-cream" : "text-ink"}`}>
+          <span
+            className={`block truncate font-display text-base leading-snug ${
+              tv
+                ? active
+                  ? "text-ink"
+                  : "text-cream"
+                : "text-ink dark:text-cream"
+            }`}
+          >
             {track.song}
           </span>
-          <span className={`mt-auto self-end pt-1 text-xs tabular-nums ${tv && !active ? "text-cream/70" : "text-muted"}`}>
+          <span
+            className={`mt-auto self-end pt-1 text-xs tabular-nums ${
+              tv
+                ? active
+                  ? "text-muted"
+                  : "text-cream/70"
+                : "text-muted dark:text-cream/70"
+            }`}
+          >
             {views}
           </span>
         </span>
@@ -162,7 +194,15 @@ export function SongRow({
         aria-label={fav ? copy.removeFav : copy.addFav}
         onClick={() => onFav(track.id)}
         className={`flex size-11 shrink-0 items-center justify-center rounded-full ${
-          fav ? "text-wood" : tv && !active ? "text-cream" : "text-ink"
+          fav
+            ? tv && active
+              ? "text-wood"
+              : "text-wood dark:text-gold"
+            : tv && !active
+              ? "text-cream"
+              : tv && active
+                ? "text-ink"
+                : "text-ink dark:text-cream"
         }`}
       >
         <Heart className="size-5" fill={fav ? "currentColor" : "none"} />

@@ -14,6 +14,7 @@ import { touchRecent, useLibrary } from "@/lib/library";
 import { SongRow } from "@/components/song-card";
 import { Wordmark } from "@/components/wordmark";
 import { LangSwitch } from "@/components/lang-switch";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { BRAND, formatStamp, useI18n } from "@/lib/i18n";
 import { embedUrl, openYouTube } from "@/lib/youtube";
 
@@ -132,22 +133,23 @@ export function Browser({
   }
 
   return (
-    <div className={tv ? "min-h-screen bg-night text-cream" : "min-h-screen"}>
+    <div className={tv ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}>
       <header
         className={
           active
             ? tv
               ? "border-b border-cream/15"
-              : "border-b border-line"
+              : "border-b border-line dark:border-cream/15"
             : tv
               ? "sticky top-0 z-30 border-b border-cream/15 bg-night"
-              : "sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm"
+              : "sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm dark:border-cream/15 dark:bg-night/95"
         }
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Wordmark tone={tv ? "dark" : "light"} to={tv ? "/tv" : "/"} />
             <div className="flex flex-wrap items-center justify-end gap-2">
+              {!tv ? <ThemeSwitch /> : null}
               <LangSwitch tone={tv ? "dark" : "light"} />
               {tv ? (
                 <Link
@@ -159,7 +161,7 @@ export function Browser({
               ) : (
                 <Link
                   to="/tv"
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-cream px-3 text-sm font-medium text-ink"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-cream px-3 text-sm font-medium text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
                 >
                   <Tv className="size-4" />
                   <span className="hidden sm:inline">{copy.tvMode}</span>
@@ -172,7 +174,7 @@ export function Browser({
                 rel="noreferrer"
                 aria-label={copy.channel}
                 className={`inline-flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium ${
-                  tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink"
+                  tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
                 }`}
               >
                 {live.channel?.avatar ? (
@@ -190,7 +192,7 @@ export function Browser({
             </label>
             <div className="relative">
               <Search
-                className={`pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 ${tv ? "text-gold" : "text-muted"}`}
+                className={`pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 ${tv ? "text-gold" : "text-muted dark:text-gold"}`}
               />
               <input
                 id="song-search"
@@ -205,7 +207,7 @@ export function Browser({
                 className={`w-full rounded-2xl border pr-12 pl-12 text-base outline-none ${
                   tv
                     ? "h-12 border-cream/20 bg-panel text-cream placeholder:text-cream/45 focus-visible:border-gold"
-                    : "h-12 border-line bg-cream text-ink placeholder:text-muted focus-visible:border-wood"
+                    : "h-12 border-line bg-cream text-ink placeholder:text-muted focus-visible:border-wood dark:border-cream/20 dark:bg-panel dark:text-cream dark:placeholder:text-cream/45 dark:focus-visible:border-gold"
                 }`}
               />
               {filters.q ? (
@@ -214,7 +216,7 @@ export function Browser({
                   aria-label={copy.clearSearch}
                   onClick={() => onChange({ ...filters, q: "" })}
                   className={`absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full ${
-                    tv ? "text-cream" : "text-ink"
+                    tv ? "text-cream" : "text-ink dark:text-cream"
                   }`}
                 >
                   <X className="size-5" />
@@ -224,7 +226,7 @@ export function Browser({
           </form>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div
-              className={`flex rounded-full p-1 ${tv ? "bg-panel" : "border border-line bg-cream"}`}
+              className={`flex rounded-full p-1 ${tv ? "bg-panel" : "border border-line bg-cream dark:border-cream/15 dark:bg-panel"}`}
               role="tablist"
               aria-label={copy.kindLabel}
             >
@@ -245,7 +247,7 @@ export function Browser({
                     data-tv="chip"
                     onClick={() => setMode(key)}
                     className={`h-11 flex-1 rounded-full px-3 text-sm font-medium sm:flex-none sm:px-4 ${
-                      selected ? "bg-wood text-cream" : tv ? "text-cream" : "text-muted"
+                      selected ? "bg-wood text-cream" : tv ? "text-cream" : "text-muted dark:text-cream/80"
                     }`}
                   >
                     {label}
@@ -255,13 +257,13 @@ export function Browser({
               })}
             </div>
             {filters.view === "list" ? (
-              <label className={`flex items-center gap-2 text-sm ${tv ? "text-cream/75" : "text-muted"}`}>
+              <label className={`flex items-center gap-2 text-sm ${tv ? "text-cream/75" : "text-muted dark:text-cream/75"}`}>
                 <span className="sr-only">{copy.sortLabel}</span>
                 <select
                   value={filters.sort}
                   onChange={(event) => onChange({ ...filters, sort: event.target.value as BrowseFilters["sort"] })}
                   className={`h-11 rounded-full border px-3 text-sm font-medium ${
-                    tv ? "border-cream/20 bg-panel text-cream" : "border-line bg-cream text-ink"
+                    tv ? "border-cream/20 bg-panel text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
                   }`}
                 >
                   <option value="pop">{copy.sortPop}</option>
@@ -277,10 +279,10 @@ export function Browser({
       {active && active.kind === "song" ? (
         <div
           ref={stageRef}
-          className={`sticky top-0 z-30 border-b ${tv ? "border-cream/15 bg-night" : "border-line bg-paper"}`}
+          className={`sticky top-0 z-30 border-b ${tv ? "border-cream/15 bg-night" : "border-line bg-paper dark:border-cream/15 dark:bg-night"}`}
         >
           <div className="mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3">
-            <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood"}`}>{copy.nowPlaying}</p>
+            <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>{copy.nowPlaying}</p>
             <div className="overflow-hidden rounded-xl bg-night">
               <iframe
                 key={active.id}
@@ -292,10 +294,10 @@ export function Browser({
                 referrerPolicy="strict-origin-when-cross-origin"
               />
             </div>
-            <p className={`text-xs ${tv ? "text-cream/70" : "text-muted"}`}>{copy.viewHint}</p>
+            <p className={`text-xs ${tv ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{copy.viewHint}</p>
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
-                <p className={`truncate text-xs font-semibold ${tv ? "text-gold" : "text-wood"}`}>
+                <p className={`truncate text-xs font-semibold ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>
                   {active.artist || copy.classic}
                 </p>
                 <p className="truncate font-display text-lg leading-snug">{active.song}</p>
@@ -306,8 +308,8 @@ export function Browser({
                 aria-label={isFav(active.id) ? copy.removeFav : copy.addFav}
                 onClick={() => toggleFav(active.id)}
                 className={`flex size-11 items-center justify-center rounded-full border ${
-                  tv ? "border-cream/20" : "border-line bg-cream"
-                } ${isFav(active.id) ? "text-wood" : tv ? "text-cream" : "text-ink"}`}
+                  tv ? "border-cream/20" : "border-line bg-cream dark:border-cream/20 dark:bg-panel"
+                } ${isFav(active.id) ? "text-wood dark:text-gold" : tv ? "text-cream" : "text-ink dark:text-cream"}`}
               >
                 <Heart className="size-5" fill={isFav(active.id) ? "currentColor" : "none"} />
               </button>
@@ -316,7 +318,7 @@ export function Browser({
                 aria-label={copy.openYoutube}
                 onClick={() => openYouTube(active.id)}
                 className={`inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium ${
-                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink"
+                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
                 }`}
               >
                 <ExternalLink className="size-4" />
@@ -326,7 +328,7 @@ export function Browser({
                 type="button"
                 aria-label={copy.closePlayer}
                 onClick={() => setActiveId(null)}
-                className={`flex size-11 items-center justify-center rounded-full ${tv ? "text-cream" : "text-ink"}`}
+                className={`flex size-11 items-center justify-center rounded-full ${tv ? "text-cream" : "text-ink dark:text-cream"}`}
               >
                 <X className="size-5" />
               </button>
@@ -339,7 +341,7 @@ export function Browser({
         {!active ? (
           <div className="flex items-center gap-3">
             <img src="/brand/badge.jpg" alt="" width={64} height={64} className="size-11 shrink-0 rounded-full object-cover" />
-            <p className={`text-sm ${tv ? "text-cream/75" : "text-muted"}`}>
+            <p className={`text-sm ${tv ? "text-cream/75" : "text-muted dark:text-cream/75"}`}>
               {tv ? copy.taglineTv : copy.taglineDesk({ name: BRAND, songs: songTotal, subs })}
             </p>
           </div>
@@ -350,7 +352,7 @@ export function Browser({
             type="button"
             onClick={() => onChange({ ...filters, artist: "" })}
             className={`inline-flex h-11 w-fit items-center gap-2 rounded-full px-4 text-sm font-medium ${
-              tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink"
+              tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
             }`}
           >
             {artistLabel}
@@ -367,7 +369,7 @@ export function Browser({
                   key={track.id}
                   type="button"
                   onClick={() => setActiveId(track.id)}
-                  className="flex h-11 max-w-64 shrink-0 items-center rounded-full border border-line bg-cream px-4 text-sm"
+                  className="flex h-11 max-w-64 shrink-0 items-center rounded-full border border-line bg-cream px-4 text-sm dark:border-cream/15 dark:bg-panel dark:text-cream"
                 >
                   <span className="truncate">
                     {track.artist ? `${track.artist} · ` : ""}
@@ -393,7 +395,7 @@ export function Browser({
                       ? copy.azTitle
                       : copy.popular}
           </h2>
-          <p className={`text-sm tabular-nums ${tv ? "text-cream/70" : "text-muted"}`} aria-live="polite">
+          <p className={`text-sm tabular-nums ${tv ? "text-cream/70" : "text-muted dark:text-cream/70"}`} aria-live="polite">
             {filters.kind === "fav" && !ready ? "" : countLabel}
           </p>
         </div>
@@ -405,7 +407,7 @@ export function Browser({
                 key={letter}
                 href={`#band-${letter}`}
                 className={`flex size-11 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${
-                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink"
+                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
                 }`}
               >
                 {letter}
@@ -441,7 +443,7 @@ export function Browser({
           ) : null
         ) : null}
 
-        {usingRemote ? <p className={tv ? "text-cream/80" : "text-muted"}>{copy.foundOnYoutube}</p> : null}
+        {usingRemote ? <p className={tv ? "text-cream/80" : "text-muted dark:text-cream/80"}>{copy.foundOnYoutube}</p> : null}
 
         {bandView ? (
           <div className="flex flex-col gap-5">
@@ -461,7 +463,7 @@ export function Browser({
                 <section key={group.key || "classic"} id={first?.key === group.key ? `band-${letter}` : undefined} className="flex flex-col gap-1.5">
                   <h3 className="flex items-baseline justify-between gap-3 px-1">
                     <span className="font-display text-xl">{group.label}</span>
-                    <span className={`text-sm tabular-nums ${tv ? "text-cream/60" : "text-muted"}`}>{group.songs.length}</span>
+                    <span className={`text-sm tabular-nums ${tv ? "text-cream/60" : "text-muted dark:text-cream/60"}`}>{group.songs.length}</span>
                   </h3>
                   {group.songs.map((track) => (
                     <SongRow
@@ -494,7 +496,7 @@ export function Browser({
           </div>
         )}
 
-        <footer className={`flex flex-wrap items-center gap-3 pt-2 pb-6 text-sm ${tv ? "text-cream/55" : "text-muted"}`}>
+        <footer className={`flex flex-wrap items-center gap-3 pt-2 pb-6 text-sm ${tv ? "text-cream/55" : "text-muted dark:text-cream/60"}`}>
           <p>
             {status}. {copy.disclaimer}
           </p>
@@ -503,7 +505,7 @@ export function Browser({
             onClick={() => void refreshCatalog(true)}
             disabled={live.refreshing}
             className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 font-medium disabled:opacity-60 ${
-              tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink"
+              tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
             }`}
           >
             <RefreshCw className={`size-4 ${live.refreshing ? "motion-safe:animate-spin" : ""}`} />
@@ -527,9 +529,9 @@ function Empty({
   tv: boolean;
 }) {
   return (
-    <div className={`rounded-2xl border px-5 py-8 ${tv ? "border-cream/15 bg-panel" : "border-line bg-cream"}`}>
+    <div className={`rounded-2xl border px-5 py-8 ${tv ? "border-cream/15 bg-panel" : "border-line bg-cream dark:border-cream/15 dark:bg-panel"}`}>
       <h3 className="font-display text-2xl">{title}</h3>
-      <p className={`mt-2 max-w-lg ${tv ? "text-cream/75" : "text-muted"}`}>{text}</p>
+      <p className={`mt-2 max-w-lg ${tv ? "text-cream/75" : "text-muted dark:text-cream/75"}`}>{text}</p>
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );

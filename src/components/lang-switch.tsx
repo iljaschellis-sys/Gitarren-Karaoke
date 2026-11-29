@@ -10,7 +10,7 @@ export function LangSwitch({ tone = "light" }: { tone?: "light" | "dark" }) {
     <div
       role="group"
       aria-label={copy.langLabel}
-      className={`inline-flex h-11 items-center rounded-full p-1 ${tone === "dark" ? "bg-panel" : "border border-line bg-cream"}`}
+      className={`inline-flex h-11 items-center rounded-full p-1 ${tone === "dark" ? "bg-panel" : "border border-line bg-cream dark:border-cream/15 dark:bg-panel"}`}
     >
       {ORDER.map((id) => {
         const selected = locale === id;
@@ -22,7 +22,7 @@ export function LangSwitch({ tone = "light" }: { tone?: "light" | "dark" }) {
             aria-label={copy.langName[id]}
             onClick={() => setLocale(id)}
             className={`h-9 min-w-11 rounded-full px-2 text-xs font-semibold tracking-wide ${
-              selected ? "bg-wood text-cream" : tone === "dark" ? "text-cream" : "text-muted"
+              selected ? "bg-wood text-cream" : tone === "dark" ? "text-cream" : "text-muted dark:text-cream/80"
             }`}
           >
             {CODE[id]}

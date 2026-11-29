@@ -9,11 +9,11 @@ export function Wordmark({ tone = "light", to = "/" }: { tone?: "light" | "dark"
       <img src="/brand/mark.jpg" alt="" width={231} height={242} className="size-12 shrink-0 rounded-full object-cover" />
       <span className="flex flex-col leading-none">
         <span
-          className={`font-display text-lg font-medium tracking-tight sm:text-xl ${tone === "dark" ? "text-cream" : "text-ink"}`}
+          className={`font-display text-lg font-medium tracking-tight sm:text-xl ${tone === "dark" ? "text-cream" : "text-ink dark:text-cream"}`}
         >
           {copy.appName}
         </span>
-        <span className={`mt-1 text-xs ${tone === "dark" ? "text-cream/70" : "text-muted"}`}>{BRAND}</span>
+        <span className={`mt-1 text-xs ${tone === "dark" ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{BRAND}</span>
       </span>
     </>
   );
