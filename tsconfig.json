@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  },
+  "include": [
+    "server.ts",
+    "vite.config.ts",
+    "src/main.tsx",
+    "src/router.tsx",
+    "src/routeTree.gen.ts",
+    "src/routes/**/*",
+    "src/components/**/*",
+    "src/data/**/*",
+    "src/lib/catalog.ts",
+    "src/lib/error-component.tsx",
+    "src/lib/i18n.tsx",
+    "src/lib/library.ts",
+    "src/lib/live-catalog.ts",
+    "src/lib/preview-embedder-origin.ts",
+    "src/lib/preview-host-bridge.ts",
+    "src/lib/preview-path-prefix.ts",
+    "src/lib/youtube.ts",
+    "src/lib/youtube-channel.server.ts",
+    "src/lib/youtube-sync.ts",
+    "src/lib/auth/provider.tsx",
+    "src/lib/app-data/types.ts"
+  ]
+}

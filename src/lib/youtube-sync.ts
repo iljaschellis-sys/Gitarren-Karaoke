@@ -1,5 +1,3 @@
-import { createServerFn } from "@tanstack/react-start";
-
 export type ChannelProfileResult = {
   title: string;
   handle: string;
@@ -52,34 +50,32 @@ function queryText(input: unknown) {
   return { q: q.replace(/\s+/g, " ").trim().slice(0, 80) };
 }
 
-export const syncChannel = createServerFn({ method: "POST" })
-  .validator(flag)
-  .handler(async ({ data }): Promise<ChannelSyncResult> => {
-    const { loadChannel } = await import("./youtube-channel.server");
-    const result = await loadChannel(data.force);
-    if (!result.ok) return { ok: false, error: result.error };
-    return {
-      ok: true,
-      fetchedAt: result.fetchedAt,
-      reported: result.reported,
-      channel: result.channel,
-      tracks: result.tracks,
-    };
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json() as Promise<T>;
+}
 
-export const videoFacts = createServerFn({ method: "POST" })
-  .validator(videoId)
-  .handler(async ({ data }): Promise<{ ok: boolean; facts?: VideoFactsResult; error?: string }> => {
-    if (!data.id) return { ok: false, error: "Ungültige Video-ID" };
-    const { loadVideoFacts } = await import("./youtube-channel.server");
-    return loadVideoFacts(data.id);
-  });
+export async function syncChannel({ data }: { data: { force?: boolean } }): Promise<ChannelSyncResult> {
+  return postJson<ChannelSyncResult>("/api/youtube/sync", flag(data));
+}
 
-export const searchChannel = createServerFn({ method: "POST" })
-  .validator(queryText)
-  .handler(async ({ data }): Promise<ChannelSyncResult> => {
-    const { searchUploads } = await import("./youtube-channel.server");
-    const result = await searchUploads(data.q);
-    if (!result.ok) return { ok: false, error: result.error };
-    return { ok: true, tracks: result.tracks };
-  });
+export async function videoFacts({
+  data,
+}: {
+  data: { id: string };
+}): Promise<{ ok: boolean; facts?: VideoFactsResult; error?: string }> {
+  const parsed = videoId(data);
+  if (!parsed.id) return { ok: false, error: "Ungültige Video-ID" };
+  return postJson<{ ok: boolean; facts?: VideoFactsResult; error?: string }>("/api/youtube/facts", parsed);
+}
+
+export async function searchChannel({ data }: { data: { q: string } }): Promise<ChannelSyncResult> {
+  return postJson<ChannelSyncResult>("/api/youtube/search", queryText(data));
+}
