@@ -4,4 +4,5 @@
     <string name="offline_title">Keine Verbindung</string>
     <string name="offline_subtitle">Bitte überprüfe die Internetverbindung deines Fire TV und versuche es erneut.</string>
     <string name="retry">Erneut laden</string>
+    <string name="press_back_again_to_exit">Zum Beenden erneut Zurück drücken</string>
 </resources>

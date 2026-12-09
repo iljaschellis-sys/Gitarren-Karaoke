@@ -46,6 +46,29 @@ export function sendYouTubeCommand(
   );
 }
 
+export function seekYouTubeTo(
+  iframe: HTMLIFrameElement | null,
+  seconds: number,
+) {
+  if (!iframe?.contentWindow) return;
+  const target = Math.max(0, Math.floor(seconds));
+  iframe.contentWindow.postMessage(
+    JSON.stringify({ event: "command", func: "seekTo", args: [target, true] }),
+    "*",
+  );
+}
+
+declare global {
+  interface Window {
+    __tvHandleBack?: () => boolean;
+  }
+}
+
+export function isFireTvWebView() {
+  if (typeof navigator === "undefined") return false;
+  return navigator.userAgent.includes("GitarrenKaraokeFireTV");
+}
+
 export function openYouTube(id: string) {
   const web = watchUrl(id);
   const ua = navigator.userAgent;

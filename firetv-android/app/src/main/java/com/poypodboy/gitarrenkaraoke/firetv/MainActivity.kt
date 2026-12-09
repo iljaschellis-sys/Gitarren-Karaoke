@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -20,6 +21,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -36,6 +38,7 @@ class MainActivity : AppCompatActivity() {
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var lastBackPressMs: Long = 0L
 
     companion object {
         private const val START_URL = "https://meine-web-app-be1a7.web.app/tv"
@@ -58,6 +61,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         hideSystemBars()
 
         rootContainer = FrameLayout(this).apply {
@@ -66,6 +70,7 @@ class MainActivity : AppCompatActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#140F0C"))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
         }
@@ -171,11 +176,11 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = userAgentString
                 .replace("; wv)", ")")
-                .replace("Version/4.0 ", "")
+                .replace("Version/4.0 ", "") + " GitarrenKaraokeFireTV/1.0"
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -199,7 +204,9 @@ class MainActivity : AppCompatActivity() {
                     )
                 )
                 fullscreenContainer.visibility = View.VISIBLE
-                webView.visibility = View.GONE
+                fullscreenContainer.bringToFront()
+                webView.visibility = View.INVISIBLE
+                view.requestFocus()
                 hideSystemBars()
             }
 
@@ -280,11 +287,31 @@ class MainActivity : AppCompatActivity() {
                 override fun handleOnBackPressed() {
                     if (customView != null) {
                         exitFullscreen()
-                    } else if (webView.canGoBack()) {
-                        webView.goBack()
-                    } else {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
+                        return
+                    }
+                    webView.evaluateJavascript(
+                        "(function(){ return window.__tvHandleBack ? Boolean(window.__tvHandleBack()) : false; })()"
+                    ) { result ->
+                        runOnUiThread {
+                            if (result == "true") {
+                                return@runOnUiThread
+                            }
+                            if (webView.canGoBack()) {
+                                webView.goBack()
+                                return@runOnUiThread
+                            }
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastBackPressMs <= 2500L) {
+                                finish()
+                            } else {
+                                lastBackPressMs = now
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    R.string.press_back_again_to_exit,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                     }
                 }
             }
@@ -318,6 +345,20 @@ class MainActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                     webView.evaluateJavascript(
                         "window.dispatchEvent(new CustomEvent('tv-media-key', { detail: 'pause' }))",
+                        null
+                    )
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('tv-media-key', { detail: 'rewind' }))",
+                        null
+                    )
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('tv-media-key', { detail: 'forward' }))",
                         null
                     )
                     return true

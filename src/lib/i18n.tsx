@@ -68,6 +68,9 @@ export type Copy = {
   backTv: string;
   play: string;
   pause: string;
+  rewind10: string;
+  forward10: string;
+  exitFullscreen: string;
   classic: string;
   removeFav: string;
   addFav: string;
@@ -261,6 +264,9 @@ const copy: Record<Locale, Copy> = {
     backTv: "Zur TV-Übersicht",
     play: "Abspielen",
     pause: "Pause",
+    rewind10: "-10s",
+    forward10: "+10s",
+    exitFullscreen: "Vollbild beenden",
     classic: "Klassiker",
     removeFav: "Favorit entfernen",
     addFav: "Als Favorit speichern",
@@ -359,6 +365,9 @@ const copy: Record<Locale, Copy> = {
     backTv: "Back to TV list",
     play: "Play",
     pause: "Pause",
+    rewind10: "-10s",
+    forward10: "+10s",
+    exitFullscreen: "Exit fullscreen",
     classic: "Classic",
     removeFav: "Remove favorite",
     addFav: "Save as favorite",
@@ -457,6 +466,9 @@ const copy: Record<Locale, Copy> = {
     backTv: "К списку на ТВ",
     play: "Воспроизвести",
     pause: "Пауза",
+    rewind10: "-10с",
+    forward10: "+10с",
+    exitFullscreen: "Выйти из полного экрана",
     classic: "Классика",
     removeFav: "Убрать из избранного",
     addFav: "В избранное",

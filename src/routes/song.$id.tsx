@@ -1,6 +1,19 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Check, Copy, Heart, MonitorPlay, Pause, Play, Smartphone, Tv } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Heart,
+  Minimize2,
+  MonitorPlay,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Smartphone,
+  Tv,
+} from "lucide-react";
 import { QrCode } from "@/components/qr-code";
 import { SongCard } from "@/components/song-card";
 import { LangSwitch } from "@/components/lang-switch";
@@ -16,7 +29,17 @@ import {
 import { touchRecent, useLibrary } from "@/lib/library";
 import { useLiveCatalog, useVideoFacts } from "@/lib/live-catalog";
 import { useTvSpatialNav } from "@/lib/tv-nav";
-import { copyText, embedUrl, openYouTube, sendYouTubeCommand, shareYouTube, subscribeYouTubeEvents, watchUrl } from "@/lib/youtube";
+import {
+  copyText,
+  embedUrl,
+  isFireTvWebView,
+  openYouTube,
+  seekYouTubeTo,
+  sendYouTubeCommand,
+  shareYouTube,
+  subscribeYouTubeEvents,
+  watchUrl,
+} from "@/lib/youtube";
 
 export const Route = createFileRoute("/song/$id")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -42,7 +65,13 @@ function SongPage() {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fsPlayBtnRef = useRef<HTMLButtonElement>(null);
+  const fullscreenBtnRef = useRef<HTMLButtonElement>(null);
+  const currentTimeRef = useRef(0);
+  const hudTimerRef = useRef<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(dark);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hudVisible, setHudVisible] = useState(true);
   const [help, setHelp] = useState(false);
   const [copied, setCopied] = useState<"phrase" | "link" | "">("");
   const [shareNote, setShareNote] = useState("");
@@ -50,28 +79,146 @@ function SongPage() {
   const { favs, isFav, toggleFav } = useLibrary();
   const { copy, locale } = useI18n();
 
+  const wakeHud = useCallback(() => {
+    setHudVisible(true);
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+      hudTimerRef.current = null;
+    }
+    if (isFullscreen && isPlaying) {
+      hudTimerRef.current = window.setTimeout(() => {
+        setHudVisible(false);
+      }, 4500);
+    }
+  }, [isFullscreen, isPlaying]);
+
+  const exitFullscreenMode = useCallback(() => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+    }
+    setIsFullscreen(false);
+    setHudVisible(true);
+    window.requestAnimationFrame(() => {
+      if (fullscreenBtnRef.current?.isConnected) {
+        fullscreenBtnRef.current.focus({ preventScroll: true });
+      }
+    });
+  }, []);
+
+  const enterFullscreenMode = useCallback(() => {
+    if (!isPlaying) {
+      setIsPlaying(true);
+      sendYouTubeCommand(iframeRef.current, "playVideo");
+    }
+    setHudVisible(true);
+    setIsFullscreen(true);
+    if (!isFireTvWebView() && stageRef.current?.requestFullscreen) {
+      stageRef.current.requestFullscreen().catch(() => {
+        setIsFullscreen(true);
+      });
+    }
+    window.requestAnimationFrame(() => {
+      fsPlayBtnRef.current?.focus({ preventScroll: true });
+    });
+  }, [isPlaying]);
+
   const togglePlayPause = useCallback(() => {
     setIsPlaying((prev) => {
       const next = !prev;
       sendYouTubeCommand(iframeRef.current, next ? "playVideo" : "pauseVideo");
       return next;
     });
-  }, []);
+    wakeHud();
+  }, [wakeHud]);
 
-  useTvSpatialNav(dark, rootRef);
+  const seekBy = useCallback(
+    (deltaSeconds: number) => {
+      const next = Math.max(0, currentTimeRef.current + deltaSeconds);
+      currentTimeRef.current = next;
+      seekYouTubeTo(iframeRef.current, next);
+      wakeHud();
+    },
+    [wakeHud],
+  );
+
+  useTvSpatialNav(dark, isFullscreen ? stageRef : rootRef, isFullscreen ? exitFullscreenMode : undefined);
 
   useEffect(() => {
+    currentTimeRef.current = 0;
+    setIsFullscreen(false);
     setIsPlaying(dark);
   }, [id, dark]);
+
+  useEffect(() => {
+    function onFullscreenChange() {
+      if (!document.fullscreenElement && !isFireTvWebView()) {
+        setIsFullscreen(false);
+      }
+    }
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
+      setHudVisible(true);
+      return;
+    }
+
+    wakeHud();
+    function onActivity() {
+      wakeHud();
+    }
+    window.addEventListener("keydown", onActivity, true);
+    window.addEventListener("pointerdown", onActivity, true);
+    window.addEventListener("mousemove", onActivity, true);
+    return () => {
+      window.removeEventListener("keydown", onActivity, true);
+      window.removeEventListener("pointerdown", onActivity, true);
+      window.removeEventListener("mousemove", onActivity, true);
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
+    };
+  }, [isFullscreen, isPlaying, wakeHud]);
+
+  useEffect(() => {
+    window.__tvHandleBack = () => {
+      if (isFullscreen) {
+        exitFullscreenMode();
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete window.__tvHandleBack;
+    };
+  }, [exitFullscreenMode, isFullscreen]);
 
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (typeof event.data !== "string" || !event.origin.includes("youtube")) return;
       try {
-        const parsed = JSON.parse(event.data) as { event?: string; info?: number };
+        const parsed = JSON.parse(event.data) as {
+          event?: string;
+          info?: number | { currentTime?: number; playerState?: number };
+        };
         if (parsed.event === "onStateChange" && typeof parsed.info === "number") {
           if (parsed.info === 1) setIsPlaying(true);
           else if (parsed.info === 2 || parsed.info === 0) setIsPlaying(false);
+        } else if (parsed.event === "infoDelivery" && parsed.info && typeof parsed.info === "object") {
+          if (typeof parsed.info.currentTime === "number") {
+            currentTimeRef.current = parsed.info.currentTime;
+          }
+          if (typeof parsed.info.playerState === "number") {
+            if (parsed.info.playerState === 1) setIsPlaying(true);
+            else if (parsed.info.playerState === 2 || parsed.info.playerState === 0) setIsPlaying(false);
+          }
         }
       } catch {
         // Ignore non-JSON YouTube messages
@@ -82,9 +229,15 @@ function SongPage() {
       if (detail === "play") {
         setIsPlaying(true);
         sendYouTubeCommand(iframeRef.current, "playVideo");
+        wakeHud();
       } else if (detail === "pause") {
         setIsPlaying(false);
         sendYouTubeCommand(iframeRef.current, "pauseVideo");
+        wakeHud();
+      } else if (detail === "rewind") {
+        seekBy(-10);
+      } else if (detail === "forward") {
+        seekBy(10);
       } else {
         togglePlayPause();
       }
@@ -95,7 +248,7 @@ function SongPage() {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("tv-media-key", onMediaKey);
     };
-  }, [togglePlayPause]);
+  }, [seekBy, togglePlayPause, wakeHud]);
 
   useEffect(() => {
     if (track) touchRecent(track.id);
@@ -173,17 +326,91 @@ function SongPage() {
           </div>
         </div>
 
-        <div ref={stageRef} className="overflow-hidden rounded-2xl bg-night">
-          <iframe
-            ref={iframeRef}
-            className="aspect-video w-full"
-            src={embedUrl(track.id, { autoplay: dark, jsApi: true })}
-            title={track.song}
-            onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
+        <div
+          ref={stageRef}
+          className={
+            isFullscreen
+              ? "fixed inset-0 z-50 flex flex-col bg-black text-cream"
+              : dark
+                ? "relative bg-black"
+                : "relative overflow-hidden rounded-2xl bg-night"
+          }
+        >
+          <div className={isFullscreen ? "relative min-h-0 flex-1 bg-black" : "bg-black"}>
+            <iframe
+              ref={iframeRef}
+              className={isFullscreen ? "h-full w-full transform-gpu" : "aspect-video w-full transform-gpu"}
+              src={embedUrl(track.id, { autoplay: dark, jsApi: true })}
+              title={track.song}
+              onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+            />
+          </div>
+          {isFullscreen ? (
+            <div
+              className={`pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pt-12 pb-4 transition-opacity duration-200 sm:px-6 sm:pb-6 ${
+                hudVisible || !isPlaying ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              <div className="min-w-0 flex-1 pr-2">
+                <p className="truncate text-xs font-semibold text-gold">{track.artist || copy.classic}</p>
+                <p className="truncate font-display text-lg leading-snug text-cream sm:text-xl">{track.song}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={copy.rewind10}
+                onClick={() => seekBy(-10)}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+              >
+                <RotateCcw className="size-4" />
+                <span>{copy.rewind10}</span>
+              </button>
+              <button
+                ref={fsPlayBtnRef}
+                type="button"
+                aria-label={isPlaying ? copy.pause : copy.play}
+                onClick={togglePlayPause}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
+              >
+                {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
+                <span>{isPlaying ? copy.pause : copy.play}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={copy.forward10}
+                onClick={() => seekBy(10)}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+              >
+                <RotateCw className="size-4" />
+                <span>{copy.forward10}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={isFav(track.id)}
+                aria-label={isFav(track.id) ? copy.removeFav : copy.addFav}
+                onClick={() => {
+                  toggleFav(track.id);
+                  wakeHud();
+                }}
+                className={`flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 ${
+                  isFav(track.id) ? "text-gold" : "text-cream"
+                }`}
+              >
+                <Heart className="size-5" fill={isFav(track.id) ? "currentColor" : "none"} />
+              </button>
+              <button
+                type="button"
+                aria-label={copy.exitFullscreen}
+                onClick={exitFullscreenMode}
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+              >
+                <Minimize2 className="size-4" />
+                <span className="hidden sm:inline">{copy.exitFullscreen}</span>
+              </button>
+            </div>
+          ) : null}
         </div>
         <p className={`-mt-3 text-xs ${dark ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{copy.viewHint}</p>
 
@@ -227,18 +454,13 @@ function SongPage() {
 
         <div className="grid gap-3 md:grid-cols-3">
           <Action
+            buttonRef={fullscreenBtnRef}
             dark={dark}
             primary
             icon={<MonitorPlay className="size-5" />}
             title={copy.fullscreen}
             text={dark ? copy.playHereTv : copy.playHereDesk}
-            onClick={() => {
-              if (!isPlaying) {
-                setIsPlaying(true);
-                sendYouTubeCommand(iframeRef.current, "playVideo");
-              }
-              stageRef.current?.requestFullscreen?.().catch(() => undefined);
-            }}
+            onClick={enterFullscreenMode}
           />
           <Action
             dark={dark}
@@ -339,6 +561,7 @@ function Action({
   onClick,
   dark,
   primary = false,
+  buttonRef,
 }: {
   title: string;
   text: string;
@@ -346,9 +569,11 @@ function Action({
   onClick: () => void;
   dark: boolean;
   primary?: boolean;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={onClick}
       className={`flex min-h-20 flex-col items-start gap-1 rounded-2xl px-4 py-3 text-left ${
