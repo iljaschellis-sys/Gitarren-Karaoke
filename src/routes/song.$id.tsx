@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Check, Copy, Heart, MonitorPlay, Smartphone, Tv } from "lucide-react";
+import { ArrowLeft, Check, Copy, Heart, MonitorPlay, Pause, Play, Smartphone, Tv } from "lucide-react";
 import { QrCode } from "@/components/qr-code";
 import { SongCard } from "@/components/song-card";
 import { LangSwitch } from "@/components/lang-switch";
@@ -15,7 +15,8 @@ import {
 } from "@/lib/catalog";
 import { touchRecent, useLibrary } from "@/lib/library";
 import { useLiveCatalog, useVideoFacts } from "@/lib/live-catalog";
-import { copyText, embedUrl, openYouTube, shareYouTube, watchUrl } from "@/lib/youtube";
+import { useTvSpatialNav } from "@/lib/tv-nav";
+import { copyText, embedUrl, openYouTube, sendYouTubeCommand, shareYouTube, subscribeYouTubeEvents, watchUrl } from "@/lib/youtube";
 
 export const Route = createFileRoute("/song/$id")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -38,13 +39,63 @@ function SongPage() {
   const facts = useVideoFacts(id);
   const track = findTrack(id, live.tracks);
   const dark = tv === "1";
+  const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [isPlaying, setIsPlaying] = useState(dark);
   const [help, setHelp] = useState(false);
   const [copied, setCopied] = useState<"phrase" | "link" | "">("");
   const [shareNote, setShareNote] = useState("");
   const [mobile, setMobile] = useState(false);
   const { favs, isFav, toggleFav } = useLibrary();
   const { copy, locale } = useI18n();
+
+  const togglePlayPause = useCallback(() => {
+    setIsPlaying((prev) => {
+      const next = !prev;
+      sendYouTubeCommand(iframeRef.current, next ? "playVideo" : "pauseVideo");
+      return next;
+    });
+  }, []);
+
+  useTvSpatialNav(dark, rootRef);
+
+  useEffect(() => {
+    setIsPlaying(dark);
+  }, [id, dark]);
+
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (typeof event.data !== "string" || !event.origin.includes("youtube")) return;
+      try {
+        const parsed = JSON.parse(event.data) as { event?: string; info?: number };
+        if (parsed.event === "onStateChange" && typeof parsed.info === "number") {
+          if (parsed.info === 1) setIsPlaying(true);
+          else if (parsed.info === 2 || parsed.info === 0) setIsPlaying(false);
+        }
+      } catch {
+        // Ignore non-JSON YouTube messages
+      }
+    }
+    function onMediaKey(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail === "play") {
+        setIsPlaying(true);
+        sendYouTubeCommand(iframeRef.current, "playVideo");
+      } else if (detail === "pause") {
+        setIsPlaying(false);
+        sendYouTubeCommand(iframeRef.current, "pauseVideo");
+      } else {
+        togglePlayPause();
+      }
+    }
+    window.addEventListener("message", onMessage);
+    window.addEventListener("tv-media-key", onMediaKey);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("tv-media-key", onMediaKey);
+    };
+  }, [togglePlayPause]);
 
   useEffect(() => {
     if (track) touchRecent(track.id);
@@ -100,7 +151,11 @@ function SongPage() {
   }
 
   return (
-    <div className={dark ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}>
+    <div
+      ref={rootRef}
+      data-tv-root={dark ? "true" : undefined}
+      className={dark ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}
+    >
       <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
@@ -120,9 +175,11 @@ function SongPage() {
 
         <div ref={stageRef} className="overflow-hidden rounded-2xl bg-night">
           <iframe
+            ref={iframeRef}
             className="aspect-video w-full"
-            src={embedUrl(track.id)}
+            src={embedUrl(track.id, { autoplay: dark, jsApi: true })}
             title={track.song}
+            onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
@@ -145,17 +202,27 @@ function SongPage() {
               {facts?.owner ? ` · ${facts.owner}` : ""}
             </p>
           </div>
-          <button
-            type="button"
-            aria-pressed={isFav(track.id)}
-            aria-label={isFav(track.id) ? copy.removeFav : copy.addFav}
-            onClick={() => toggleFav(track.id)}
-            className={`flex size-12 shrink-0 items-center justify-center rounded-full border ${
-              dark ? "border-cream/20" : "border-line bg-cream dark:border-cream/20 dark:bg-panel"
-            } ${isFav(track.id) ? "text-wood dark:text-gold" : dark ? "text-cream" : "text-ink dark:text-cream"}`}
-          >
-            <Heart className="size-5" fill={isFav(track.id) ? "currentColor" : "none"} />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={togglePlayPause}
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
+            >
+              {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
+              <span>{isPlaying ? copy.pause : copy.play}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={isFav(track.id)}
+              aria-label={isFav(track.id) ? copy.removeFav : copy.addFav}
+              onClick={() => toggleFav(track.id)}
+              className={`flex size-12 shrink-0 items-center justify-center rounded-full border ${
+                dark ? "border-cream/20" : "border-line bg-cream dark:border-cream/20 dark:bg-panel"
+              } ${isFav(track.id) ? "text-wood dark:text-gold" : dark ? "text-cream" : "text-ink dark:text-cream"}`}
+            >
+              <Heart className="size-5" fill={isFav(track.id) ? "currentColor" : "none"} />
+            </button>
+          </div>
         </div>
 
         <div className="grid gap-3 md:grid-cols-3">
@@ -165,7 +232,13 @@ function SongPage() {
             icon={<MonitorPlay className="size-5" />}
             title={copy.fullscreen}
             text={dark ? copy.playHereTv : copy.playHereDesk}
-            onClick={() => stageRef.current?.requestFullscreen?.().catch(() => undefined)}
+            onClick={() => {
+              if (!isPlaying) {
+                setIsPlaying(true);
+                sendYouTubeCommand(iframeRef.current, "playVideo");
+              }
+              stageRef.current?.requestFullscreen?.().catch(() => undefined);
+            }}
           />
           <Action
             dark={dark}

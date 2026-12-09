@@ -6,15 +6,44 @@ export function thumbUrl(id: string) {
   return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 }
 
-export function embedUrl(id: string) {
-  // No autoplay: YouTube does not count a view when an embed starts by itself.
-  // Playback has to begin from the player's own play control.
+export function embedUrl(
+  id: string,
+  options: { autoplay?: boolean; jsApi?: boolean } = {},
+) {
   const params = new URLSearchParams({
     rel: "0",
     modestbranding: "1",
     playsinline: "1",
   });
+  if (options.autoplay) {
+    params.set("autoplay", "1");
+  }
+  if (options.jsApi !== false) {
+    params.set("enablejsapi", "1");
+    if (typeof window !== "undefined" && window.location.origin.startsWith("http")) {
+      params.set("origin", window.location.origin);
+    }
+  }
   return `https://www.youtube.com/embed/${id}?${params.toString()}`;
+}
+
+export function subscribeYouTubeEvents(iframe: HTMLIFrameElement | null) {
+  if (!iframe?.contentWindow) return;
+  iframe.contentWindow.postMessage(
+    JSON.stringify({ event: "listening" }),
+    "*",
+  );
+}
+
+export function sendYouTubeCommand(
+  iframe: HTMLIFrameElement | null,
+  func: "playVideo" | "pauseVideo",
+) {
+  if (!iframe?.contentWindow) return;
+  iframe.contentWindow.postMessage(
+    JSON.stringify({ event: "command", func, args: [] }),
+    "*",
+  );
 }
 
 export function openYouTube(id: string) {

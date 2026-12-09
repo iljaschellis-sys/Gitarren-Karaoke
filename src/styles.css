@@ -70,3 +70,8 @@
 .edge-scroll::-webkit-scrollbar {
   display: none;
 }
+
+[data-tv-root="true"] :is(a, button, select, input):focus {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}

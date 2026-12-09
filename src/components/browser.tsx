@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Download, ExternalLink, Heart, RefreshCw, Search, Tv, X } from "lucide-react";
+import { Download, ExternalLink, Heart, Maximize2, Pause, Play, RefreshCw, Search, Tv, X } from "lucide-react";
 import {
   CHANNEL_URL,
   findTrack,
@@ -16,7 +16,8 @@ import { Wordmark } from "@/components/wordmark";
 import { LangSwitch } from "@/components/lang-switch";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { BRAND, formatStamp, useI18n } from "@/lib/i18n";
-import { embedUrl, openYouTube } from "@/lib/youtube";
+import { useTvSpatialNav } from "@/lib/tv-nav";
+import { embedUrl, openYouTube, sendYouTubeCommand, subscribeYouTubeEvents } from "@/lib/youtube";
 
 export function Browser({
   mode,
@@ -32,7 +33,13 @@ export function Browser({
   const { copy, locale } = useI18n();
   const { favs, recent, ready, toggleFav, isFav } = useLibrary();
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const videoBoxRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const playBtnRef = useRef<HTMLButtonElement>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
   const songTotal = live.tracks.filter((track) => track.kind === "song").length;
   const items = queryTracks(filters, favs, live.tracks);
   const remoteOn =
@@ -54,57 +61,88 @@ export function Browser({
     ? (live.tracks.find((track) => track.artistKey === filters.artist)?.artist ?? filters.artist)
     : "";
 
+  const closeActive = useCallback(() => {
+    setActiveId(null);
+    window.requestAnimationFrame(() => {
+      if (lastTriggerRef.current?.isConnected) {
+        lastTriggerRef.current.focus({ preventScroll: true });
+      }
+      lastTriggerRef.current = null;
+    });
+  }, []);
+
+  const openTrack = useCallback((id: string) => {
+    if (document.activeElement instanceof HTMLElement) {
+      lastTriggerRef.current = document.activeElement;
+    }
+    setIsPlaying(true);
+    setActiveId(id);
+  }, []);
+
+  const togglePlayPause = useCallback(() => {
+    setIsPlaying((prev) => {
+      const next = !prev;
+      sendYouTubeCommand(iframeRef.current, next ? "playVideo" : "pauseVideo");
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     if (!activeId) return;
     touchRecent(activeId);
     const node = stageRef.current;
-    if (!node) return;
-    const box = node.getBoundingClientRect();
-    if (box.top < 0 || box.bottom > window.innerHeight) node.scrollIntoView({ block: "start" });
-  }, [activeId]);
+    if (node) {
+      const box = node.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight) node.scrollIntoView({ block: "start" });
+    }
+    if (tv) {
+      window.requestAnimationFrame(() => {
+        playBtnRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }, [activeId, tv]);
 
   useEffect(() => {
-    if (!tv) return;
-    function onKey(event: KeyboardEvent) {
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
-      const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl?.dataset.tv === "search" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
-      const nodes = [...document.querySelectorAll<HTMLElement>("[data-tv]")];
-      if (!nodes.length) return;
-      event.preventDefault();
-      const cards = nodes.filter((el) => el.dataset.tv === "card");
-      const chips = nodes.filter((el) => el.dataset.tv === "chip");
-      const search = nodes.find((el) => el.dataset.tv === "search");
-      const focusAt = (el?: HTMLElement) => el?.focus();
-      if (!activeEl || !nodes.includes(activeEl)) {
-        focusAt(search ?? nodes[0]);
-        return;
+    if (!activeId) return;
+    function onMessage(event: MessageEvent) {
+      if (typeof event.data !== "string") return;
+      if (!event.origin.includes("youtube")) return;
+      try {
+        const parsed = JSON.parse(event.data) as { event?: string; info?: number };
+        if (parsed.event === "onStateChange" && typeof parsed.info === "number") {
+          if (parsed.info === 1) setIsPlaying(true);
+          else if (parsed.info === 2 || parsed.info === 0) setIsPlaying(false);
+        }
+      } catch {
+        // Ignore non-JSON YouTube messages
       }
-      if (activeEl.dataset.tv === "search") {
-        if (event.key === "ArrowDown") focusAt(chips[0] ?? cards[0]);
-        return;
-      }
-      if (activeEl.dataset.tv === "chip") {
-        const index = chips.indexOf(activeEl);
-        if (event.key === "ArrowLeft") focusAt(chips[index - 1] ?? activeEl);
-        if (event.key === "ArrowRight") focusAt(chips[index + 1] ?? activeEl);
-        if (event.key === "ArrowUp") focusAt(search);
-        if (event.key === "ArrowDown") focusAt(cards[0]);
-        return;
-      }
-      const index = cards.indexOf(activeEl);
-      if (index < 0) return;
-      if (event.key === "ArrowLeft" || event.key === "ArrowUp") focusAt(index === 0 ? (chips[0] ?? search) : cards[index - 1]);
-      if (event.key === "ArrowRight" || event.key === "ArrowDown") focusAt(cards[index + 1] ?? activeEl);
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [tv, shown.length, grouped.length, filters.artist, filters.kind, filters.q, filters.view]);
+    function onMediaKey(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail === "play") {
+        setIsPlaying(true);
+        sendYouTubeCommand(iframeRef.current, "playVideo");
+      } else if (detail === "pause") {
+        setIsPlaying(false);
+        sendYouTubeCommand(iframeRef.current, "pauseVideo");
+      } else {
+        togglePlayPause();
+      }
+    }
+    window.addEventListener("message", onMessage);
+    window.addEventListener("tv-media-key", onMediaKey);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("tv-media-key", onMediaKey);
+    };
+  }, [activeId, togglePlayPause]);
+
+  useTvSpatialNav(tv, rootRef, activeId ? closeActive : undefined);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const first = shown[0];
-    if (first) setActiveId(first.id);
+    if (first) openTrack(first.id);
   }
 
   function setMode(next: "song" | "bands" | "fav") {
@@ -133,8 +171,13 @@ export function Browser({
   }
 
   return (
-    <div className={tv ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}>
+    <div
+      ref={rootRef}
+      data-tv-root={tv ? "true" : undefined}
+      className={tv ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}
+    >
       <header
+        data-tv-sticky={!active ? "true" : undefined}
         className={
           active
             ? tv
@@ -279,29 +322,59 @@ export function Browser({
       {active && active.kind === "song" ? (
         <div
           ref={stageRef}
+          data-tv-sticky="true"
           className={`sticky top-0 z-30 border-b ${tv ? "border-cream/15 bg-night" : "border-line bg-paper dark:border-cream/15 dark:bg-night"}`}
         >
           <div className="mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3">
             <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>{copy.nowPlaying}</p>
-            <div className="overflow-hidden rounded-xl bg-night">
+            <div ref={videoBoxRef} className="overflow-hidden rounded-xl bg-night">
               <iframe
+                ref={iframeRef}
                 key={active.id}
                 className="aspect-video w-full"
-                src={embedUrl(active.id)}
+                src={embedUrl(active.id, { autoplay: true, jsApi: true })}
                 title={active.song}
+                onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
                 allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
               />
             </div>
             <p className={`text-xs ${tv ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{copy.viewHint}</p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
                 <p className={`truncate text-xs font-semibold ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>
                   {active.artist || copy.classic}
                 </p>
                 <p className="truncate font-display text-lg leading-snug">{active.song}</p>
               </div>
+              <button
+                ref={playBtnRef}
+                type="button"
+                aria-label={isPlaying ? copy.pause : copy.play}
+                onClick={togglePlayPause}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
+              >
+                {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
+                <span>{isPlaying ? copy.pause : copy.play}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={copy.fullscreen}
+                onClick={() => {
+                  if (!isPlaying) {
+                    setIsPlaying(true);
+                    sendYouTubeCommand(iframeRef.current, "playVideo");
+                  }
+                  videoBoxRef.current?.requestFullscreen?.().catch(() => undefined);
+                }}
+                className={`inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium ${
+                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
+                }`}
+              >
+                <Maximize2 className="size-4" />
+                <span className="hidden sm:inline">{copy.fullscreen}</span>
+              </button>
               <button
                 type="button"
                 aria-pressed={isFav(active.id)}
@@ -327,7 +400,7 @@ export function Browser({
               <button
                 type="button"
                 aria-label={copy.closePlayer}
-                onClick={() => setActiveId(null)}
+                onClick={closeActive}
                 className={`flex size-11 items-center justify-center rounded-full ${tv ? "text-cream" : "text-ink dark:text-cream"}`}
               >
                 <X className="size-5" />
@@ -368,7 +441,7 @@ export function Browser({
                 <button
                   key={track.id}
                   type="button"
-                  onClick={() => setActiveId(track.id)}
+                  onClick={() => openTrack(track.id)}
                   className="flex h-11 max-w-64 shrink-0 items-center rounded-full border border-line bg-cream px-4 text-sm dark:border-cream/15 dark:bg-panel dark:text-cream"
                 >
                   <span className="truncate">
@@ -471,7 +544,7 @@ export function Browser({
                       track={track}
                       fav={favs.includes(track.id)}
                       active={activeId === track.id}
-                      onPlay={setActiveId}
+                      onPlay={openTrack}
                       onFav={toggleFav}
                       tv={tv}
                     />
@@ -488,7 +561,7 @@ export function Browser({
                 track={track}
                 fav={favs.includes(track.id)}
                 active={activeId === track.id}
-                onPlay={setActiveId}
+                onPlay={openTrack}
                 onFav={toggleFav}
                 tv={tv}
               />

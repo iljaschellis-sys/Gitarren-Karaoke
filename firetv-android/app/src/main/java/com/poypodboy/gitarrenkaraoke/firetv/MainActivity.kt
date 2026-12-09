@@ -2,6 +2,7 @@ package com.poypodboy.gitarrenkaraoke.firetv
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -172,9 +173,16 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
+            userAgentString = userAgentString
+                .replace("; wv)", ")")
+                .replace("Version/4.0 ", "")
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun getDefaultVideoPoster(): Bitmap {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            }
+
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (view == null) return
                 if (customView != null) {
@@ -284,9 +292,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_MENU) {
-            webView.loadUrl(START_URL)
-            return true
+        if (customView == null && errorView.visibility != View.VISIBLE && !webView.hasFocus()) {
+            webView.requestFocus()
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MENU -> {
+                    webView.loadUrl(START_URL)
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('tv-media-key', { detail: 'toggle' }))",
+                        null
+                    )
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('tv-media-key', { detail: 'play' }))",
+                        null
+                    )
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('tv-media-key', { detail: 'pause' }))",
+                        null
+                    )
+                    return true
+                }
+            }
         }
         return super.dispatchKeyEvent(event)
     }
