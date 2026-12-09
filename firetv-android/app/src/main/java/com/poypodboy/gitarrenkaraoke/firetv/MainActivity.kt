@@ -196,15 +196,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onHideCustomView() {
-                val view = customView ?: return
-                fullscreenContainer.removeView(view)
-                fullscreenContainer.visibility = View.GONE
-                customView = null
-                customViewCallback?.onCustomViewHidden()
-                customViewCallback = null
-                webView.visibility = View.VISIBLE
-                webView.requestFocus()
-                hideSystemBars()
+                exitFullscreen()
             }
         }
 
@@ -250,6 +242,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun exitFullscreen() {
+        val view = customView ?: return
+        fullscreenContainer.removeView(view)
+        fullscreenContainer.visibility = View.GONE
+        customView = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+        webView.visibility = View.VISIBLE
+        webView.requestFocus()
+        hideSystemBars()
+    }
+
     private fun openExternalUri(uri: Uri) {
         try {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -267,7 +271,7 @@ class MainActivity : AppCompatActivity() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (customView != null) {
-                        webView.webChromeClient?.onHideCustomView()
+                        exitFullscreen()
                     } else if (webView.canGoBack()) {
                         webView.goBack()
                     } else {
