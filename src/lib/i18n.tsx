@@ -98,6 +98,10 @@ export type Copy = {
   themeLight: string;
   darkTheme: string;
   lightTheme: string;
+  fireTvTitle: string;
+  fireTvText: string;
+  fireTvDownload: string;
+  fireTvReleases: string;
   langName: Record<Locale, string>;
 };
 
@@ -286,6 +290,10 @@ const copy: Record<Locale, Copy> = {
     themeLight: "Hell",
     darkTheme: "Dunkles Design aktivieren",
     lightTheme: "Helles Design aktivieren",
+    fireTvTitle: "Fire TV App (APK)",
+    fireTvText: "Für Amazon Fire TV & Android TV mit Fernbedienung und Vollbild. Direkt über GitHub herunterladen und z. B. mit der Downloader-App installieren.",
+    fireTvDownload: "Fire TV APK herunterladen",
+    fireTvReleases: "GitHub Releases",
     langName,
   },
   en: {
@@ -379,6 +387,10 @@ const copy: Record<Locale, Copy> = {
     themeLight: "Light",
     darkTheme: "Switch to dark theme",
     lightTheme: "Switch to light theme",
+    fireTvTitle: "Fire TV App (APK)",
+    fireTvText: "Built for Amazon Fire TV & Android TV with remote control navigation and fullscreen playback. Download directly via GitHub.",
+    fireTvDownload: "Download Fire TV APK",
+    fireTvReleases: "GitHub Releases",
     langName,
   },
   ru: {
@@ -472,6 +484,10 @@ const copy: Record<Locale, Copy> = {
     themeLight: "Светлая",
     darkTheme: "Включить тёмную тему",
     lightTheme: "Включить светлую тему",
+    fireTvTitle: "Приложение для Fire TV (APK)",
+    fireTvText: "Оптимизировано для Amazon Fire TV и Android TV с управлением пультом и полным экраном. Скачать напрямую с GitHub.",
+    fireTvDownload: "Скачать Fire TV APK",
+    fireTvReleases: "Релизы на GitHub",
     langName,
   },
 };

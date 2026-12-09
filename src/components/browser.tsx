@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Heart, RefreshCw, Search, Tv, X } from "lucide-react";
+import { Download, ExternalLink, Heart, RefreshCw, Search, Tv, X } from "lucide-react";
 import {
   CHANNEL_URL,
   findTrack,
@@ -495,6 +495,38 @@ export function Browser({
             ))}
           </div>
         )}
+
+        {!tv ? (
+          <section className="mt-2 flex flex-col gap-3 rounded-2xl border border-line bg-cream p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 dark:border-cream/15 dark:bg-panel">
+            <div className="min-w-0 space-y-1">
+              <h2 className="flex items-center gap-2 font-display text-lg text-ink dark:text-cream">
+                <Tv className="size-5 shrink-0 text-wood dark:text-gold" />
+                <span>{copy.fireTvTitle}</span>
+              </h2>
+              <p className="max-w-xl text-sm text-muted dark:text-cream/75">{copy.fireTvText}</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+              <a
+                href="https://github.com/iljaschellis-sys/Gitarren-Karaoke/releases/latest/download/Gitarren-Karaoke-FireTV.apk"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
+              >
+                <Download className="size-4 shrink-0" />
+                <span>{copy.fireTvDownload}</span>
+              </a>
+              <a
+                href="https://github.com/iljaschellis-sys/Gitarren-Karaoke/releases"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap px-2 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline dark:text-cream/75 dark:hover:text-cream"
+              >
+                <span>{copy.fireTvReleases}</span>
+                <ExternalLink className="size-3.5 shrink-0" />
+              </a>
+            </div>
+          </section>
+        ) : null}
 
         <footer className={`flex flex-wrap items-center gap-3 pt-2 pb-6 text-sm ${tv ? "text-cream/55" : "text-muted dark:text-cream/60"}`}>
           <p>

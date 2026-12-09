@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gitarren-Karaoke</string>
+    <string name="offline_title">Keine Verbindung</string>
+    <string name="offline_subtitle">Bitte überprüfe die Internetverbindung deines Fire TV und versuche es erneut.</string>
+    <string name="retry">Erneut laden</string>
+</resources>

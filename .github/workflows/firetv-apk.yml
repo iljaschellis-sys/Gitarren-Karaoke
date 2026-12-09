@@ -1,0 +1,87 @@
+name: Build Fire TV APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "firetv-android/**"
+      - ".github/workflows/firetv-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build_apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Prepare signing keystore
+        id: keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.jks" \
+              -storepass "firetv-karaoke-key" \
+              -keypass "firetv-karaoke-key" \
+              -alias "firetv" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Gitarren-Karaoke, O=PoyPodBoy, C=DE"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=firetv-karaoke-key" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=firetv" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=firetv-karaoke-key" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Fire TV Release APK
+        working-directory: firetv-android
+        run: gradle assembleRelease --no-daemon
+
+      - name: Prepare APK asset
+        run: cp firetv-android/app/build/outputs/apk/release/app-release.apk Gitarren-Karaoke-FireTV.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gitarren-Karaoke-FireTV-APK
+          path: Gitarren-Karaoke-FireTV.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: firetv-latest
+          name: Gitarren-Karaoke Fire TV APK
+          body: |
+            Fire TV / Android TV APK für Gitarren-Karaoke (`https://meine-web-app-be1a7.web.app/tv`).
+
+            **Installation auf dem Amazon Fire TV:**
+            1. Die Datei `Gitarren-Karaoke-FireTV.apk` herunterladen (z. B. über die **Downloader**-App am Fire TV).
+            2. Installation aus unbekannten Quellen für die Downloader-App erlauben.
+            3. APK installieren und vom Startbildschirm öffnen.
+          files: Gitarren-Karaoke-FireTV.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
