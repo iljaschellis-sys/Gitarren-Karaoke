@@ -130,16 +130,31 @@ export function useTvSpatialNav(
       event.preventDefault();
 
       if (!activeEl || !candidates.includes(activeEl)) {
-        const inViewport = candidates.find((el) => {
+        const visibleCards = candidates.filter((el) => {
+          if (el.dataset.tv !== "card") return false;
           const rect = el.getBoundingClientRect();
-          return rect.top >= 0 && rect.bottom <= window.innerHeight;
+          return rect.bottom > 0 && rect.top < window.innerHeight;
         });
+        const inViewport =
+          visibleCards.find((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.top >= 0 && rect.bottom <= window.innerHeight;
+          }) ??
+          visibleCards[0] ??
+          candidates.find((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.top >= 0 && rect.bottom <= window.innerHeight;
+          }) ??
+          candidates.find((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.bottom > 0 && rect.top < window.innerHeight;
+          });
         const fallback =
           inViewport ??
           candidates.find((el) => el.dataset.tv === "search") ??
           candidates[0];
         fallback.focus({ preventScroll: true });
-        fallback.scrollIntoView({ block: "nearest", inline: "nearest" });
+        fallback.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         return;
       }
 
@@ -147,7 +162,7 @@ export function useTvSpatialNav(
       if (!next) return;
 
       next.focus({ preventScroll: true });
-      next.scrollIntoView({ block: "nearest", inline: "nearest" });
+      next.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
 
       const sticky = root.querySelector<HTMLElement>("[data-tv-sticky='true']");
       if (sticky && !sticky.contains(next)) {

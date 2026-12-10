@@ -424,12 +424,16 @@ export function Browser({
   function jumpToBand(letter: string) {
     const section = document.getElementById(`band-${letter}`);
     if (!section) return;
-    section.scrollIntoView({ block: "start" });
+    section.scrollIntoView({ block: "start", behavior: "instant" });
     const firstSong = section.querySelector<HTMLElement>("button[data-tv='card']");
     if (firstSong) {
+      firstSong.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      firstSong.focus({ preventScroll: true });
       window.requestAnimationFrame(() => {
-        firstSong.focus({ preventScroll: true });
-        firstSong.scrollIntoView({ block: "center", inline: "nearest" });
+        if (firstSong.isConnected && document.activeElement !== firstSong) {
+          firstSong.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+          firstSong.focus({ preventScroll: true });
+        }
       });
     }
   }

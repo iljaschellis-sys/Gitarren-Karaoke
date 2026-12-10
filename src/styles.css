@@ -72,8 +72,7 @@
 }
 
 .tv-row-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 96px;
+  contain: layout style;
 }
 
 [data-tv-root="true"] :is(a, button, select, input) {
