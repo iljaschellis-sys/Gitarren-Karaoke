@@ -71,6 +71,9 @@ export function isFireTvWebView() {
 
 export function openYouTube(id: string) {
   const web = watchUrl(id);
+  if (isFireTvWebView()) {
+    return;
+  }
   const ua = navigator.userAgent;
   if (/iPhone|iPad|iPod/i.test(ua)) {
     window.location.href = `youtube://www.youtube.com/watch?v=${id}`;

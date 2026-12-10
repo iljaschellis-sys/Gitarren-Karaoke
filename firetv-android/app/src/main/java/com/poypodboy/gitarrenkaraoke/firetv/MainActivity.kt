@@ -1,9 +1,15 @@
 package com.poypodboy.gitarrenkaraoke.firetv
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,9 +42,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fullscreenContainer: FrameLayout
     private lateinit var errorView: LinearLayout
     private lateinit var retryButton: Button
+    private lateinit var connectivityManager: ConnectivityManager
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var lastBackPressMs: Long = 0L
 
     companion object {
@@ -64,6 +72,8 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         hideSystemBars()
+
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
         rootContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#140F0C"))
@@ -117,7 +127,38 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            webView.loadUrl(START_URL)
+            loadStartOrShowOffline()
+        }
+    }
+
+    private fun loadStartOrShowOffline() {
+        if (!isNetworkAvailable()) {
+            showOfflineScreen()
+            return
+        }
+        errorView.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        webView.loadUrl(START_URL)
+    }
+
+    private fun showOfflineScreen() {
+        webView.visibility = View.GONE
+        errorView.visibility = View.VISIBLE
+        retryButton.requestFocus()
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val network = connectivityManager.activeNetwork ?: return false
+                val caps = connectivityManager.getNetworkCapabilities(network) ?: return false
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } else {
+                @Suppress("DEPRECATION")
+                connectivityManager.activeNetworkInfo?.isConnected == true
+            }
+        } catch (_: Exception) {
+            true
         }
     }
 
@@ -126,36 +167,48 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
             setBackgroundColor(Color.parseColor("#140F0C"))
-            setPadding(64, 64, 64, 64)
+            setPadding(96, 72, 96, 72)
             visibility = View.GONE
         }
 
         val title = TextView(this).apply {
             text = getString(R.string.offline_title)
             setTextColor(Color.parseColor("#FFF8F1"))
-            textSize = 24f
+            textSize = 28f
             gravity = android.view.Gravity.CENTER
         }
 
         val subtitle = TextView(this).apply {
             text = getString(R.string.offline_subtitle)
             setTextColor(Color.parseColor("#D6C6B8"))
-            textSize = 16f
+            textSize = 18f
             gravity = android.view.Gravity.CENTER
-            setPadding(0, 16, 0, 32)
+            setPadding(0, 20, 0, 36)
+        }
+
+        val focusedBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#B5522A"))
+            cornerRadius = 999f
+            setStroke(6, Color.parseColor("#E7B15A"))
+        }
+        val normalBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#8C3D1C"))
+            cornerRadius = 999f
         }
 
         retryButton = Button(this).apply {
             text = getString(R.string.retry)
             setTextColor(Color.parseColor("#FFF8F1"))
-            setBackgroundColor(Color.parseColor("#B5522A"))
-            setPadding(48, 24, 48, 24)
+            textSize = 18f
+            background = normalBg
+            setPadding(64, 28, 64, 28)
             isFocusable = true
             isFocusableInTouchMode = true
+            setOnFocusChangeListener { _, hasFocus ->
+                background = if (hasFocus) focusedBg else normalBg
+            }
             setOnClickListener {
-                errorView.visibility = View.GONE
-                webView.visibility = View.VISIBLE
-                webView.loadUrl(START_URL)
+                loadStartOrShowOffline()
             }
         }
 
@@ -174,7 +227,9 @@ class MainActivity : AppCompatActivity() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(false)
             mediaPlaybackRequiresUserGesture = false
             loadsImagesAutomatically = true
             useWideViewPort = true
@@ -227,18 +282,23 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val url = request?.url ?: return false
-                val scheme = url.scheme?.lowercase() ?: return false
+                val scheme = url.scheme?.lowercase() ?: return true
                 val host = url.host?.lowercase() ?: ""
+                val isMainFrame = request.isForMainFrame
 
                 if (scheme == "http" || scheme == "https") {
-                    if (APP_HOSTS.contains(host) || YOUTUBE_HOSTS.contains(host)) {
+                    if (APP_HOSTS.contains(host)) {
                         return false
                     }
-                    openExternalUri(url)
+                    // Allow embedded YouTube iframes inside the app, but keep top-level
+                    // navigation locked to the Fire TV web app so the user never gets trapped.
+                    if (!isMainFrame && YOUTUBE_HOSTS.contains(host)) {
+                        return false
+                    }
                     return true
                 }
 
-                openExternalUri(url)
+                // Ignore non-HTTP schemes (e.g., Google Play intent:// URLs) on Fire TV.
                 return true
             }
 
@@ -255,11 +315,59 @@ class MainActivity : AppCompatActivity() {
                 error: WebResourceError?
             ) {
                 if (request?.isForMainFrame == true) {
-                    webView.visibility = View.GONE
-                    errorView.visibility = View.VISIBLE
-                    retryButton.requestFocus()
+                    showOfflineScreen()
                 }
             }
+        }
+    }
+
+    private fun registerNetworkMonitor() {
+        if (networkCallback != null) return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (errorView.visibility == View.VISIBLE) {
+                        loadStartOrShowOffline()
+                    } else {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('tv-network', { detail: { online: true } }))",
+                            null
+                        )
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!isNetworkAvailable()) {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('tv-network', { detail: { online: false } }))",
+                            null
+                        )
+                    }
+                }
+            }
+        }
+        try {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager.registerNetworkCallback(request, callback)
+            networkCallback = callback
+        } catch (_: Exception) {
+            // Safe fallback if system restricts background network callbacks.
+        }
+    }
+
+    private fun unregisterNetworkMonitor() {
+        val callback = networkCallback ?: return
+        networkCallback = null
+        try {
+            connectivityManager.unregisterNetworkCallback(callback)
+        } catch (_: Exception) {
+            // Ignore if already unregistered.
         }
     }
 
@@ -275,35 +383,6 @@ class MainActivity : AppCompatActivity() {
         hideSystemBars()
     }
 
-    private fun openExternalUri(uri: Uri) {
-        try {
-            val raw = uri.toString()
-            if (uri.scheme.equals("intent", ignoreCase = true)) {
-                val parsed = Intent.parseUri(raw, Intent.URI_INTENT_SCHEME).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                if (parsed.resolveActivity(packageManager) != null) {
-                    startActivity(parsed)
-                    return
-                }
-                val fallbackUrl = parsed.getStringExtra("browser_fallback_url")
-                if (!fallbackUrl.isNullOrBlank()) {
-                    val fallbackIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    startActivity(fallbackIntent)
-                    return
-                }
-            }
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        } catch (_: Exception) {
-            // No external handler installed on Fire TV; ignore safely.
-        }
-    }
-
     private fun registerBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
@@ -313,10 +392,16 @@ class MainActivity : AppCompatActivity() {
                         exitFullscreen()
                         return
                     }
+                    if (errorView.visibility == View.VISIBLE) {
+                        handleDoubleBackExit()
+                        return
+                    }
                     webView.evaluateJavascript(
                         "(function(){ return window.__tvHandleBack ? Boolean(window.__tvHandleBack()) : false; })()"
                     ) { result ->
+                        if (isFinishing || isDestroyed) return@evaluateJavascript
                         runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
                             if (result == "true") {
                                 return@runOnUiThread
                             }
@@ -324,22 +409,26 @@ class MainActivity : AppCompatActivity() {
                                 webView.goBack()
                                 return@runOnUiThread
                             }
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - lastBackPressMs <= 2500L) {
-                                finish()
-                            } else {
-                                lastBackPressMs = now
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    R.string.press_back_again_to_exit,
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
+                            handleDoubleBackExit()
                         }
                     }
                 }
             }
         )
+    }
+
+    private fun handleDoubleBackExit() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBackPressMs <= 2500L) {
+            finish()
+        } else {
+            lastBackPressMs = now
+            Toast.makeText(
+                this@MainActivity,
+                R.string.press_back_again_to_exit,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -349,7 +438,7 @@ class MainActivity : AppCompatActivity() {
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_MENU -> {
-                    webView.loadUrl(START_URL)
+                    loadStartOrShowOffline()
                     return true
                 }
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -405,6 +494,11 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) hideSystemBars()
     }
 
+    override fun onStart() {
+        super.onStart()
+        registerNetworkMonitor()
+    }
+
     override fun onResume() {
         super.onResume()
         webView.onResume()
@@ -418,12 +512,23 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        unregisterNetworkMonitor()
+        super.onStop()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
     }
 
     override fun onDestroy() {
+        unregisterNetworkMonitor()
+        exitFullscreen()
+        webView.stopLoading()
+        webView.webChromeClient = null
+        webView.webViewClient = WebViewClient()
+        rootContainer.removeAllViews()
         webView.destroy()
         super.onDestroy()
     }

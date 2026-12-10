@@ -13,6 +13,7 @@ import {
   RotateCw,
   Search,
   Tv,
+  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -23,7 +24,7 @@ import {
   type BrowseFilters,
   type IndexedTrack,
 } from "@/lib/catalog";
-import { refreshCatalog, useChannelSearch, useLiveCatalog } from "@/lib/live-catalog";
+import { refreshCatalog, useChannelSearch, useLiveCatalog, useNetworkOnline } from "@/lib/live-catalog";
 import { touchRecent, useLibrary } from "@/lib/library";
 import { SongRow } from "@/components/song-card";
 import { Wordmark } from "@/components/wordmark";
@@ -51,8 +52,10 @@ export function Browser({
 }) {
   const tv = mode === "tv";
   const live = useLiveCatalog();
+  const networkOnline = useNetworkOnline();
   const { copy, locale } = useI18n();
   const { favs, recent, ready, toggleFav, isFav } = useLibrary();
+  const [fireTv, setFireTv] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -328,6 +331,10 @@ export function Browser({
     document.title = copy.appName;
   }, [copy.appName]);
 
+  useEffect(() => {
+    setFireTv(isFireTvWebView());
+  }, []);
+
   const letters: string[] = [];
   for (const group of grouped) {
     const letter = group.label.trim().charAt(0).toLocaleUpperCase(locale === "en" ? "en" : locale === "de" ? "de" : "ru");
@@ -341,30 +348,36 @@ export function Browser({
       className={tv ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}
     >
       <header
-        data-tv-sticky={!active ? "true" : undefined}
+        data-tv-sticky={!active && !tv ? "true" : undefined}
         className={
-          active
+          active || tv
             ? tv
-              ? "border-b border-cream/15"
+              ? "border-b border-cream/15 bg-night"
               : "border-b border-line dark:border-cream/15"
-            : tv
-              ? "sticky top-0 z-30 border-b border-cream/15 bg-night"
-              : "sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm dark:border-cream/15 dark:bg-night/95"
+            : "sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm dark:border-cream/15 dark:bg-night/95"
         }
       >
-        <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-3">
+        <div
+          className={
+            tv
+              ? "mx-auto flex max-w-6xl flex-col gap-4 px-8 pt-6 pb-4 sm:px-14"
+              : "mx-auto flex max-w-3xl flex-col gap-3 px-4 py-3"
+          }
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Wordmark tone={tv ? "dark" : "light"} to={tv ? "/tv" : "/"} />
             <div className="flex flex-wrap items-center justify-end gap-2">
               {!tv ? <ThemeSwitch /> : null}
               <LangSwitch tone={tv ? "dark" : "light"} />
               {tv ? (
-                <Link
-                  to="/"
-                  className="inline-flex h-11 items-center rounded-full border border-cream/20 px-3 text-sm font-medium text-cream"
-                >
-                  {copy.normal}
-                </Link>
+                !fireTv ? (
+                  <Link
+                    to="/"
+                    className="inline-flex h-11 items-center rounded-full border border-cream/20 px-3 text-sm font-medium text-cream"
+                  >
+                    {copy.normal}
+                  </Link>
+                ) : null
               ) : (
                 <Link
                   to="/tv"
@@ -375,22 +388,24 @@ export function Browser({
                   <span className="sm:hidden">{copy.tvShort}</span>
                 </Link>
               )}
-              <a
-                href={CHANNEL_URL}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={copy.channel}
-                className={`inline-flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium ${
-                  tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
-                }`}
-              >
-                {live.channel?.avatar ? (
-                  <img src={live.channel.avatar} alt="" width={24} height={24} className="size-6 rounded-full object-cover" />
-                ) : (
-                  <ExternalLink className="size-4" />
-                )}
-                <span className="hidden md:inline">{copy.channel}</span>
-              </a>
+              {!fireTv ? (
+                <a
+                  href={CHANNEL_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={copy.channel}
+                  className={`inline-flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium ${
+                    tv ? "border border-cream/20 text-cream" : "border border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
+                  }`}
+                >
+                  {live.channel?.avatar ? (
+                    <img src={live.channel.avatar} alt="" width={24} height={24} className="size-6 rounded-full object-cover" />
+                  ) : (
+                    <ExternalLink className="size-4" />
+                  )}
+                  <span className="hidden md:inline">{copy.channel}</span>
+                </a>
+              ) : null}
             </div>
           </div>
           <form onSubmit={submit}>
@@ -495,7 +510,15 @@ export function Browser({
                 : "sticky top-0 z-30 border-b border-line bg-paper dark:border-cream/15 dark:bg-night"
           }
         >
-          <div className={isFullscreen ? "relative flex h-full min-h-0 w-full flex-1 flex-col" : "mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3"}>
+          <div
+            className={
+              isFullscreen
+                ? "relative flex h-full min-h-0 w-full flex-1 flex-col"
+                : tv
+                  ? "mx-auto flex max-w-6xl flex-col gap-3 px-8 py-4 sm:px-14"
+                  : "mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3"
+            }
+          >
             {!isFullscreen ? (
               <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>{copy.nowPlaying}</p>
             ) : null}
@@ -564,17 +587,19 @@ export function Browser({
                   >
                     <Heart className="size-5" fill={isFav(active.id) ? "currentColor" : "none"} />
                   </button>
-                  <button
-                    type="button"
-                    aria-label={copy.openYoutube}
-                    onClick={() => openYouTube(active.id)}
-                    className={`inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium ${
-                      tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
-                    }`}
-                  >
-                    <ExternalLink className="size-4" />
-                    <span className="hidden sm:inline">{copy.openYoutube}</span>
-                  </button>
+                  {!fireTv ? (
+                    <button
+                      type="button"
+                      aria-label={copy.openYoutube}
+                      onClick={() => openYouTube(active.id)}
+                      className={`inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium ${
+                        tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
+                      }`}
+                    >
+                      <ExternalLink className="size-4" />
+                      <span className="hidden sm:inline">{copy.openYoutube}</span>
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     aria-label={copy.closePlayer}
@@ -587,7 +612,7 @@ export function Browser({
               </>
             ) : (
               <div
-                className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pt-12 pb-4 transition-opacity duration-200 sm:px-6 sm:pb-6 ${
+                className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-8 pt-14 pb-8 transition-opacity duration-200 sm:px-14 sm:pb-10 ${
                   hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
                 }`}
               >
@@ -660,11 +685,32 @@ export function Browser({
         </div>
       ) : null}
 
-      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
+      <main
+        className={
+          tv
+            ? "mx-auto flex max-w-6xl flex-col gap-5 px-8 pt-5 pb-10 sm:px-14"
+            : "mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4"
+        }
+      >
+        {!networkOnline ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
+              tv
+                ? "border-gold/60 bg-panel text-base text-cream"
+                : "border-wood/40 bg-cream text-sm text-ink dark:border-gold/50 dark:bg-panel dark:text-cream"
+            }`}
+          >
+            <WifiOff className={`size-5 shrink-0 ${tv ? "text-gold" : "text-wood dark:text-gold"}`} />
+            <p>{copy.offlineBanner}</p>
+          </div>
+        ) : null}
+
         {!active ? (
           <div className="flex items-center gap-3">
             <img src="/brand/badge.jpg" alt="" width={64} height={64} className="size-11 shrink-0 rounded-full object-cover" />
-            <p className={`text-sm ${tv ? "text-cream/75" : "text-muted dark:text-cream/75"}`}>
+            <p className={tv ? "text-base text-cream/85" : "text-sm text-muted dark:text-cream/75"}>
               {tv ? copy.taglineTv : copy.taglineDesk({ name: BRAND, songs: songTotal, subs })}
             </p>
           </div>
@@ -783,28 +829,30 @@ export function Browser({
                 return mark === letter;
               });
               return (
-                <section key={group.key || "classic"} id={first?.key === group.key ? `band-${letter}` : undefined} className="flex flex-col gap-1.5">
+                <section key={group.key || "classic"} id={first?.key === group.key ? `band-${letter}` : undefined} className="flex flex-col gap-2">
                   <h3 className="flex items-baseline justify-between gap-3 px-1">
-                    <span className="font-display text-xl">{group.label}</span>
-                    <span className={`text-sm tabular-nums ${tv ? "text-cream/60" : "text-muted dark:text-cream/60"}`}>{group.songs.length}</span>
+                    <span className={tv ? "font-display text-2xl text-cream" : "font-display text-xl"}>{group.label}</span>
+                    <span className={`text-sm tabular-nums ${tv ? "text-cream/65" : "text-muted dark:text-cream/60"}`}>{group.songs.length}</span>
                   </h3>
-                  {group.songs.map((track) => (
-                    <SongRow
-                      key={track.id}
-                      track={track}
-                      fav={favs.includes(track.id)}
-                      active={activeId === track.id}
-                      onPlay={openTrack}
-                      onFav={toggleFav}
-                      tv={tv}
-                    />
-                  ))}
+                  <div className={tv ? "grid grid-cols-1 gap-3 lg:grid-cols-2" : "flex flex-col gap-1.5"}>
+                    {group.songs.map((track) => (
+                      <SongRow
+                        key={track.id}
+                        track={track}
+                        fav={favs.includes(track.id)}
+                        active={activeId === track.id}
+                        onPlay={openTrack}
+                        onFav={toggleFav}
+                        tv={tv}
+                      />
+                    ))}
+                  </div>
                 </section>
               );
             })}
           </div>
         ) : (
-          <div className="flex flex-col gap-1.5">
+          <div className={tv ? "grid grid-cols-1 gap-3 lg:grid-cols-2" : "flex flex-col gap-1.5"}>
             {shown.map((track) => (
               <SongRow
                 key={track.id}

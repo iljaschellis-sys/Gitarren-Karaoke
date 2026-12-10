@@ -113,10 +113,10 @@ export function SongRow({
 
   return (
     <div
-      className={`flex items-center gap-1 rounded-xl border pr-1 ${
+      className={`flex items-center gap-1 rounded-xl border pr-1 ${tv ? "tv-row-item" : ""} ${
         active
           ? tv
-            ? "border-wood bg-cream"
+            ? "border-gold bg-wood/30 ring-1 ring-gold/50"
             : "border-wood bg-cream dark:border-gold dark:bg-panel"
           : tv
             ? "border-cream/15 bg-panel"
@@ -129,9 +129,9 @@ export function SongRow({
         onClick={() => onPlay(track.id)}
         aria-current={active ? "true" : undefined}
         aria-label={`${copy.play}: ${label}, ${formatDuration(track.seconds)}, ${views}`}
-        className="flex min-w-0 flex-1 items-stretch gap-3 rounded-xl py-1.5 pr-1 pl-1.5 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold"
+        className="flex min-w-0 flex-1 items-stretch gap-3.5 rounded-xl py-2 pr-1 pl-2 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold"
       >
-        <span className="relative w-24 shrink-0 overflow-hidden rounded-lg sm:w-28">
+        <span className={`relative shrink-0 overflow-hidden rounded-lg ${tv ? "w-28 sm:w-36" : "w-24 sm:w-28"}`}>
           {broken ? (
             <span className="flex aspect-video items-center justify-center bg-wood text-cream">
               <span className="font-display text-xl">{track.song.slice(0, 1)}</span>
@@ -148,40 +148,30 @@ export function SongRow({
               className="aspect-video w-full object-cover"
             />
           )}
-          <span className="absolute bottom-1 left-1 rounded bg-night px-1.5 py-0.5 text-xs font-medium text-cream tabular-nums">
+          <span
+            className={`absolute bottom-1 left-1 rounded bg-night px-1.5 py-0.5 font-medium text-cream tabular-nums ${
+              tv ? "text-xs sm:text-sm" : "text-xs"
+            }`}
+          >
             {formatDuration(track.seconds)}
           </span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col py-1">
           <span
-            className={`block truncate text-xs font-semibold ${
-              tv
-                ? active
-                  ? "text-wood"
-                  : "text-gold"
-                : "text-wood dark:text-gold"
-            }`}
+            className={`block truncate font-semibold ${tv ? "text-sm text-gold" : "text-xs text-wood dark:text-gold"}`}
           >
             {track.artist || copy.classic}
           </span>
           <span
-            className={`block truncate font-display text-base leading-snug ${
-              tv
-                ? active
-                  ? "text-ink"
-                  : "text-cream"
-                : "text-ink dark:text-cream"
+            className={`block truncate font-display leading-snug ${
+              tv ? "text-lg font-medium text-cream sm:text-xl" : "text-base text-ink dark:text-cream"
             }`}
           >
             {track.song}
           </span>
           <span
-            className={`mt-auto self-end pt-1 text-xs tabular-nums ${
-              tv
-                ? active
-                  ? "text-muted"
-                  : "text-cream/70"
-                : "text-muted dark:text-cream/70"
+            className={`mt-auto self-end pt-1 tabular-nums ${
+              tv ? "text-xs text-cream/75 sm:text-sm" : "text-xs text-muted dark:text-cream/70"
             }`}
           >
             {views}
@@ -195,14 +185,12 @@ export function SongRow({
         onClick={() => onFav(track.id)}
         className={`flex size-11 shrink-0 items-center justify-center rounded-full ${
           fav
-            ? tv && active
-              ? "text-wood"
+            ? tv
+              ? "text-gold"
               : "text-wood dark:text-gold"
-            : tv && !active
+            : tv
               ? "text-cream"
-              : tv && active
-                ? "text-ink"
-                : "text-ink dark:text-cream"
+              : "text-ink dark:text-cream"
         }`}
       >
         <Heart className="size-5" fill={fav ? "currentColor" : "none"} />

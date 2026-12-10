@@ -71,7 +71,18 @@
   display: none;
 }
 
+.tv-row-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+[data-tv-root="true"] :is(a, button, select, input) {
+  scroll-margin-block: 48px;
+  scroll-margin-inline: 56px;
+}
+
 [data-tv-root="true"] :is(a, button, select, input):focus {
   outline: 3px solid var(--color-gold);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-gold) 28%, transparent);
 }

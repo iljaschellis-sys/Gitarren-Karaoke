@@ -13,6 +13,7 @@ import {
   RotateCw,
   Smartphone,
   Tv,
+  WifiOff,
 } from "lucide-react";
 import { QrCode } from "@/components/qr-code";
 import { SongCard } from "@/components/song-card";
@@ -27,7 +28,7 @@ import {
   tvSearchPhrase,
 } from "@/lib/catalog";
 import { touchRecent, useLibrary } from "@/lib/library";
-import { useLiveCatalog, useVideoFacts } from "@/lib/live-catalog";
+import { useLiveCatalog, useNetworkOnline, useVideoFacts } from "@/lib/live-catalog";
 import { useTvSpatialNav } from "@/lib/tv-nav";
 import {
   copyText,
@@ -59,9 +60,11 @@ function SongPage() {
   const { id } = Route.useParams();
   const { tv } = Route.useSearch();
   const live = useLiveCatalog();
+  const networkOnline = useNetworkOnline();
   const facts = useVideoFacts(id);
   const track = findTrack(id, live.tracks);
   const dark = tv === "1";
+  const [fireTv, setFireTv] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -256,6 +259,7 @@ function SongPage() {
 
   useEffect(() => {
     setMobile(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    setFireTv(isFireTvWebView());
   }, []);
 
   useEffect(() => {
@@ -309,7 +313,27 @@ function SongPage() {
       data-tv-root={dark ? "true" : undefined}
       className={dark ? "min-h-screen bg-night text-cream" : "min-h-screen bg-paper text-ink dark:bg-night dark:text-cream"}
     >
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-5">
+      <main
+        className={
+          dark
+            ? "mx-auto flex max-w-6xl flex-col gap-6 px-8 py-7 sm:px-14 sm:py-10"
+            : "mx-auto flex max-w-5xl flex-col gap-6 px-4 py-5"
+        }
+      >
+        {!networkOnline ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
+              dark
+                ? "border-gold/60 bg-panel text-base text-cream"
+                : "border-wood/40 bg-cream text-sm text-ink dark:border-gold/50 dark:bg-panel dark:text-cream"
+            }`}
+          >
+            <WifiOff className={`size-5 shrink-0 ${dark ? "text-gold" : "text-wood dark:text-gold"}`} />
+            <p>{copy.offlineBanner}</p>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             to={dark ? "/tv" : "/"}
@@ -351,7 +375,7 @@ function SongPage() {
           </div>
           {isFullscreen ? (
             <div
-              className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pt-12 pb-4 transition-opacity duration-200 sm:px-6 sm:pb-6 ${
+              className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-8 pt-14 pb-8 transition-opacity duration-200 sm:px-14 sm:pb-10 ${
                 hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
@@ -453,7 +477,7 @@ function SongPage() {
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className={fireTv ? "grid gap-3 md:grid-cols-2" : "grid gap-3 md:grid-cols-3"}>
           <Action
             buttonRef={fullscreenBtnRef}
             dark={dark}
@@ -463,13 +487,15 @@ function SongPage() {
             text={dark ? copy.playHereTv : copy.playHereDesk}
             onClick={enterFullscreenMode}
           />
-          <Action
-            dark={dark}
-            icon={<Smartphone className="size-5" />}
-            title={mobile ? copy.ytApp : copy.openYoutube}
-            text={mobile ? copy.ytAppText : copy.openYoutubeText}
-            onClick={() => openYouTube(track.id)}
-          />
+          {!fireTv ? (
+            <Action
+              dark={dark}
+              icon={<Smartphone className="size-5" />}
+              title={mobile ? copy.ytApp : copy.openYoutube}
+              text={mobile ? copy.ytAppText : copy.openYoutubeText}
+              onClick={() => openYouTube(track.id)}
+            />
+          ) : null}
           <Action
             dark={dark}
             icon={<Tv className="size-5" />}

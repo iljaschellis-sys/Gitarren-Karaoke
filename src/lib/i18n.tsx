@@ -106,6 +106,7 @@ export type Copy = {
   fireTvText: string;
   fireTvDownload: string;
   fireTvReleases: string;
+  offlineBanner: string;
   langName: Record<Locale, string>;
 };
 
@@ -302,6 +303,7 @@ const copy: Record<Locale, Copy> = {
     fireTvText: "Für Amazon Fire TV & Android TV mit Fernbedienung und Vollbild. Direkt über GitHub herunterladen und z. B. mit der Downloader-App installieren.",
     fireTvDownload: "Fire TV APK herunterladen",
     fireTvReleases: "GitHub Releases",
+    offlineBanner: "Keine Internetverbindung – Videos lassen sich erst wieder abspielen, sobald dein Gerät online ist.",
     langName,
   },
   en: {
@@ -403,6 +405,7 @@ const copy: Record<Locale, Copy> = {
     fireTvText: "Built for Amazon Fire TV & Android TV with remote control navigation and fullscreen playback. Download directly via GitHub.",
     fireTvDownload: "Download Fire TV APK",
     fireTvReleases: "GitHub Releases",
+    offlineBanner: "No internet connection – videos will play again as soon as your device is back online.",
     langName,
   },
   ru: {
@@ -504,6 +507,7 @@ const copy: Record<Locale, Copy> = {
     fireTvText: "Оптимизировано для Amazon Fire TV и Android TV с управлением пультом и полным экраном. Скачать напрямую с GitHub.",
     fireTvDownload: "Скачать Fire TV APK",
     fireTvReleases: "Релизы на GitHub",
+    offlineBanner: "Нет подключения к интернету — видео снова заработает, когда устройство будет в сети.",
     langName,
   },
 };
