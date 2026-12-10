@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   Heart,
+  Keyboard,
   Pause,
   Play,
   RefreshCw,
@@ -27,6 +28,7 @@ import {
 import { refreshCatalog, useChannelSearch, useLiveCatalog, useNetworkOnline } from "@/lib/live-catalog";
 import { touchRecent, useLibrary } from "@/lib/library";
 import { SongRow } from "@/components/song-card";
+import { TvKeyboard, type KeyboardLayout } from "@/components/tv-keyboard";
 import { Wordmark } from "@/components/wordmark";
 import { LangSwitch } from "@/components/lang-switch";
 import { ThemeSwitch } from "@/components/theme-switch";
@@ -60,11 +62,15 @@ export function Browser({
   const [isPlaying, setIsPlaying] = useState(true);
   const [hudVisible, setHudVisible] = useState(true);
   const [titleHintVisible, setTitleHintVisible] = useState(false);
+  const [tvKeyboardOpen, setTvKeyboardOpen] = useState(false);
+  const [kbdLayout, setKbdLayout] = useState<KeyboardLayout>("ru");
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const fsPlayBtnRef = useRef<HTMLButtonElement>(null);
   const hudBarRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const kbdFirstKeyRef = useRef<HTMLButtonElement>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const currentTimeRef = useRef(0);
   const hudTimerRef = useRef<number | null>(null);
@@ -350,10 +356,36 @@ export function Browser({
     };
   }, [activeId, clearHudTimers, closeActive, hideHud, hudVisible, isPlaying, playRelative, togglePlayPause, wakeHud]);
 
+  const openTvKeyboard = useCallback(() => {
+    setTvKeyboardOpen(true);
+    window.requestAnimationFrame(() => {
+      kbdFirstKeyRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const closeTvKeyboard = useCallback((focusResults = false) => {
+    setTvKeyboardOpen(false);
+    window.requestAnimationFrame(() => {
+      if (focusResults && rootRef.current) {
+        const firstCard = rootRef.current.querySelector<HTMLElement>("button[data-tv='card']");
+        if (firstCard) {
+          firstCard.focus({ preventScroll: true });
+          firstCard.scrollIntoView({ block: "nearest", inline: "nearest" });
+          return;
+        }
+      }
+      searchInputRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+
   useEffect(() => {
     window.__tvHandleBack = () => {
       if (activeId) {
         closeActive();
+        return true;
+      }
+      if (tvKeyboardOpen) {
+        closeTvKeyboard(false);
         return true;
       }
       return false;
@@ -361,7 +393,7 @@ export function Browser({
     return () => {
       delete window.__tvHandleBack;
     };
-  }, [activeId, closeActive]);
+  }, [activeId, closeActive, closeTvKeyboard, tvKeyboardOpen]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -418,7 +450,7 @@ export function Browser({
   useTvSpatialNav(
     tv,
     activeId ? stageRef : rootRef,
-    activeId ? closeActive : undefined,
+    activeId ? closeActive : tvKeyboardOpen ? () => closeTvKeyboard(false) : undefined,
   );
 
   function jumpToBand(letter: string) {
@@ -442,11 +474,16 @@ export function Browser({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (tv && !tvKeyboardOpen) {
+      openTvKeyboard();
+      return;
+    }
     const first = shown[0];
     if (first) openTrack(first.id);
   }
 
   function setMode(next: "song" | "bands" | "fav") {
+    setTvKeyboardOpen(false);
     if (next === "bands") onChange({ ...filters, q: "", kind: "song", view: "bands" });
     else if (next === "fav") onChange({ ...filters, q: "", kind: "fav", view: "list" });
     else onChange({ ...filters, kind: "song", view: "list" });
@@ -467,7 +504,22 @@ export function Browser({
 
   useEffect(() => {
     setFireTv(isFireTvWebView());
+    try {
+      const saved = window.localStorage.getItem("gk:kbd-lang");
+      if (saved === "ru" || saved === "en") setKbdLayout(saved);
+    } catch {
+      // Ignore storage access failures
+    }
   }, []);
+
+  function updateKbdLayout(next: KeyboardLayout) {
+    setKbdLayout(next);
+    try {
+      window.localStorage.setItem("gk:kbd-lang", next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   const letters: string[] = [];
   for (const group of grouped) {
@@ -543,44 +595,82 @@ export function Browser({
             </div>
           </div>
           {modeKey === "song" ? (
-            <form onSubmit={submit}>
-              <label className="sr-only" htmlFor="song-search">
-                {copy.searchLabel}
-              </label>
-              <div className="relative">
-                <Search
-                  className={`pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 ${tv ? "text-gold" : "text-muted dark:text-gold"}`}
-                />
-                <input
-                  id="song-search"
-                  data-tv="search"
-                  value={filters.q}
-                  onChange={(event) => onChange({ ...filters, q: event.target.value })}
-                  placeholder={copy.searchPlaceholder}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  enterKeyHint="search"
-                  className={`w-full rounded-2xl border pr-12 pl-12 text-base outline-none ${
-                    tv
-                      ? "h-12 border-cream/20 bg-panel text-cream placeholder:text-cream/45 focus-visible:border-gold"
-                      : "h-12 border-line bg-cream text-ink placeholder:text-muted focus-visible:border-wood dark:border-cream/20 dark:bg-panel dark:text-cream dark:placeholder:text-cream/45 dark:focus-visible:border-gold"
-                  }`}
-                />
-                {filters.q ? (
-                  <button
-                    type="button"
-                    aria-label={copy.clearSearch}
-                    onClick={() => onChange({ ...filters, q: "" })}
-                    className={`absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full ${
-                      tv ? "text-cream" : "text-ink dark:text-cream"
+            <>
+              <form onSubmit={submit}>
+                <label className="sr-only" htmlFor="song-search">
+                  {copy.searchLabel}
+                </label>
+                <div className="relative">
+                  <Search
+                    className={`pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 ${tv ? "text-gold" : "text-muted dark:text-gold"}`}
+                  />
+                  <input
+                    ref={searchInputRef}
+                    id="song-search"
+                    data-tv="search"
+                    readOnly={fireTv}
+                    value={filters.q}
+                    onClick={() => {
+                      if (tv && !tvKeyboardOpen) openTvKeyboard();
+                    }}
+                    onKeyDown={(event) => {
+                      if (tv && !tvKeyboardOpen && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        openTvKeyboard();
+                      }
+                    }}
+                    onChange={(event) => onChange({ ...filters, q: event.target.value })}
+                    placeholder={copy.searchPlaceholder}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="search"
+                    className={`w-full rounded-2xl border pl-12 text-base outline-none ${
+                      tv && filters.q ? "pr-24" : "pr-12"
+                    } ${
+                      tv
+                        ? "h-12 border-cream/20 bg-panel text-cream placeholder:text-cream/45 focus-visible:border-gold"
+                        : "h-12 border-line bg-cream text-ink placeholder:text-muted focus-visible:border-wood dark:border-cream/20 dark:bg-panel dark:text-cream dark:placeholder:text-cream/45 dark:focus-visible:border-gold"
                     }`}
-                  >
-                    <X className="size-5" />
-                  </button>
-                ) : null}
-              </div>
-            </form>
+                  />
+                  {filters.q ? (
+                    <button
+                      type="button"
+                      aria-label={copy.clearSearch}
+                      onClick={() => onChange({ ...filters, q: "" })}
+                      className={`absolute top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full ${
+                        tv ? "right-12 text-cream" : "right-1 text-ink dark:text-cream"
+                      }`}
+                    >
+                      <X className="size-5" />
+                    </button>
+                  ) : null}
+                  {tv ? (
+                    <button
+                      type="button"
+                      aria-pressed={tvKeyboardOpen}
+                      aria-label={copy.keyboardOpen}
+                      onClick={() => (tvKeyboardOpen ? closeTvKeyboard(false) : openTvKeyboard())}
+                      className={`absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full ${
+                        tvKeyboardOpen ? "text-gold" : "text-cream"
+                      }`}
+                    >
+                      <Keyboard className="size-5" />
+                    </button>
+                  ) : null}
+                </div>
+              </form>
+              {tv && tvKeyboardOpen ? (
+                <TvKeyboard
+                  value={filters.q}
+                  onChange={(next) => onChange({ ...filters, q: next })}
+                  onDone={() => closeTvKeyboard(true)}
+                  layout={kbdLayout}
+                  onLayoutChange={updateKbdLayout}
+                  firstKeyRef={kbdFirstKeyRef}
+                />
+              ) : null}
+            </>
           ) : null}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div

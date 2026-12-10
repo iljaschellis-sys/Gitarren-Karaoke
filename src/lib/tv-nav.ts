@@ -121,7 +121,7 @@ export function useTvSpatialNav(
 
       const activeEl = document.activeElement as HTMLElement | null;
 
-      if (activeEl && activeEl.tagName === "INPUT") {
+      if (activeEl && activeEl.tagName === "INPUT" && !(activeEl as HTMLInputElement).readOnly) {
         const input = activeEl as HTMLInputElement;
         if (event.key === "ArrowLeft" && (input.selectionStart ?? 0) > 0) return;
         if (event.key === "ArrowRight" && (input.selectionEnd ?? 0) < input.value.length) return;

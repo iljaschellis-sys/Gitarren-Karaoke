@@ -73,6 +73,13 @@ export type Copy = {
   rewind10: string;
   forward10: string;
   exitFullscreen: string;
+  keyboardOpen: string;
+  keyboardClose: string;
+  keyboardSpace: string;
+  keyboardBackspace: string;
+  keyboardClear: string;
+  keyboardSwitchToEn: string;
+  keyboardSwitchToRu: string;
   classic: string;
   removeFav: string;
   addFav: string;
@@ -272,6 +279,13 @@ const copy: Record<Locale, Copy> = {
     rewind10: "-10s",
     forward10: "+10s",
     exitFullscreen: "Vollbild beenden",
+    keyboardOpen: "Tastatur ein- oder ausblenden",
+    keyboardClose: "Fertig",
+    keyboardSpace: "Leertaste",
+    keyboardBackspace: "Zeichen löschen",
+    keyboardClear: "Alles löschen",
+    keyboardSwitchToEn: "EN",
+    keyboardSwitchToRu: "RU",
     classic: "Klassiker",
     removeFav: "Favorit entfernen",
     addFav: "Als Favorit speichern",
@@ -376,6 +390,13 @@ const copy: Record<Locale, Copy> = {
     rewind10: "-10s",
     forward10: "+10s",
     exitFullscreen: "Exit fullscreen",
+    keyboardOpen: "Show or hide keyboard",
+    keyboardClose: "Done",
+    keyboardSpace: "Space",
+    keyboardBackspace: "Backspace",
+    keyboardClear: "Clear",
+    keyboardSwitchToEn: "EN",
+    keyboardSwitchToRu: "RU",
     classic: "Classic",
     removeFav: "Remove favorite",
     addFav: "Save as favorite",
@@ -480,6 +501,13 @@ const copy: Record<Locale, Copy> = {
     rewind10: "-10с",
     forward10: "+10с",
     exitFullscreen: "Выйти из полного экрана",
+    keyboardOpen: "Показать или скрыть клавиатуру",
+    keyboardClose: "Готово",
+    keyboardSpace: "Пробел",
+    keyboardBackspace: "Стереть",
+    keyboardClear: "Очистить",
+    keyboardSwitchToEn: "EN",
+    keyboardSwitchToRu: "RU",
     classic: "Классика",
     removeFav: "Убрать из избранного",
     addFav: "В избранное",
