@@ -68,6 +68,8 @@ export type Copy = {
   backTv: string;
   play: string;
   pause: string;
+  prevSong: string;
+  nextSong: string;
   rewind10: string;
   forward10: string;
   exitFullscreen: string;
@@ -265,6 +267,8 @@ const copy: Record<Locale, Copy> = {
     backTv: "Zur TV-Übersicht",
     play: "Abspielen",
     pause: "Pause",
+    prevSong: "Vorheriger Song",
+    nextSong: "Nächster Song",
     rewind10: "-10s",
     forward10: "+10s",
     exitFullscreen: "Vollbild beenden",
@@ -367,6 +371,8 @@ const copy: Record<Locale, Copy> = {
     backTv: "Back to TV list",
     play: "Play",
     pause: "Pause",
+    prevSong: "Previous song",
+    nextSong: "Next song",
     rewind10: "-10s",
     forward10: "+10s",
     exitFullscreen: "Exit fullscreen",
@@ -469,6 +475,8 @@ const copy: Record<Locale, Copy> = {
     backTv: "К списку на ТВ",
     play: "Воспроизвести",
     pause: "Пауза",
+    prevSong: "Предыдущая песня",
+    nextSong: "Следующая песня",
     rewind10: "-10с",
     forward10: "+10с",
     exitFullscreen: "Выйти из полного экрана",

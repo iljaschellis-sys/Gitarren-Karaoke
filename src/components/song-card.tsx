@@ -126,6 +126,7 @@ export function SongRow({
       <button
         type="button"
         data-tv="card"
+        data-song-id={track.id}
         onClick={() => onPlay(track.id)}
         aria-current={active ? "true" : undefined}
         aria-label={`${copy.play}: ${label}, ${formatDuration(track.seconds)}, ${views}`}

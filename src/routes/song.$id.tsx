@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Check,
   Copy,
   Heart,
-  Minimize2,
   MonitorPlay,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
   Smartphone,
   Tv,
   WifiOff,
+  X,
 } from "lucide-react";
 import { QrCode } from "@/components/qr-code";
 import { SongCard } from "@/components/song-card";
@@ -59,22 +61,29 @@ export const Route = createFileRoute("/song/$id")({
 function SongPage() {
   const { id } = Route.useParams();
   const { tv } = Route.useSearch();
+  const navigate = useNavigate();
   const live = useLiveCatalog();
   const networkOnline = useNetworkOnline();
   const facts = useVideoFacts(id);
   const track = findTrack(id, live.tracks);
   const dark = tv === "1";
   const [fireTv, setFireTv] = useState(false);
+  const tvOnly = dark || fireTv;
+  const playlist = live.tracks.filter((item) => item.kind === "song");
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const fsPlayBtnRef = useRef<HTMLButtonElement>(null);
+  const hudBarRef = useRef<HTMLDivElement>(null);
   const fullscreenBtnRef = useRef<HTMLButtonElement>(null);
   const currentTimeRef = useRef(0);
   const hudTimerRef = useRef<number | null>(null);
+  const titleHintTimerRef = useRef<number | null>(null);
+  const skipToHiddenRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(dark);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(dark);
   const [hudVisible, setHudVisible] = useState(true);
+  const [titleHintVisible, setTitleHintVisible] = useState(false);
   const [help, setHelp] = useState(false);
   const [copied, setCopied] = useState<"phrase" | "link" | "">("");
   const [shareNote, setShareNote] = useState("");
@@ -82,22 +91,78 @@ function SongPage() {
   const { favs, isFav, toggleFav } = useLibrary();
   const { copy, locale } = useI18n();
 
-  const wakeHud = useCallback(() => {
-    setHudVisible(true);
+  const clearHudTimers = useCallback(() => {
     if (hudTimerRef.current !== null) {
       window.clearTimeout(hudTimerRef.current);
       hudTimerRef.current = null;
     }
-    if (isFullscreen && isPlaying) {
-      hudTimerRef.current = window.setTimeout(() => {
-        setHudVisible(false);
-      }, 4500);
+    if (titleHintTimerRef.current !== null) {
+      window.clearTimeout(titleHintTimerRef.current);
+      titleHintTimerRef.current = null;
     }
-  }, [isFullscreen, isPlaying]);
+  }, []);
+
+  const wakeHud = useCallback(
+    (focusPlay = false) => {
+      setTitleHintVisible(false);
+      setHudVisible(true);
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
+      if ((isFullscreen || tvOnly) && isPlaying) {
+        hudTimerRef.current = window.setTimeout(() => {
+          setHudVisible(false);
+          const focused = document.activeElement;
+          if (focused instanceof HTMLElement && hudBarRef.current?.contains(focused)) {
+            focused.blur();
+          }
+        }, 4000);
+      }
+      if (focusPlay) {
+        window.requestAnimationFrame(() => {
+          fsPlayBtnRef.current?.focus({ preventScroll: true });
+        });
+      }
+    },
+    [isFullscreen, isPlaying, tvOnly],
+  );
+
+  const hideHud = useCallback(() => {
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+      hudTimerRef.current = null;
+    }
+    setHudVisible(false);
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && hudBarRef.current?.contains(focused)) {
+      focused.blur();
+    }
+  }, []);
+
+  const flashTitleHint = useCallback(() => {
+    setTitleHintVisible(true);
+    if (titleHintTimerRef.current !== null) {
+      window.clearTimeout(titleHintTimerRef.current);
+    }
+    titleHintTimerRef.current = window.setTimeout(() => {
+      setTitleHintVisible(false);
+    }, 2600);
+  }, []);
 
   const exitFullscreenMode = useCallback(() => {
+    clearHudTimers();
+    setTitleHintVisible(false);
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => undefined);
+    }
+    if (tvOnly) {
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        void navigate({ to: "/tv" });
+      }
+      return;
     }
     setIsFullscreen(false);
     setHudVisible(true);
@@ -106,13 +171,14 @@ function SongPage() {
         fullscreenBtnRef.current.focus({ preventScroll: true });
       }
     });
-  }, []);
+  }, [clearHudTimers, navigate, tvOnly]);
 
   const enterFullscreenMode = useCallback(() => {
     if (!isPlaying) {
       setIsPlaying(true);
       sendYouTubeCommand(iframeRef.current, "playVideo");
     }
+    setTitleHintVisible(false);
     setHudVisible(true);
     setIsFullscreen(true);
     if (!isFireTvWebView() && stageRef.current?.requestFullscreen) {
@@ -125,13 +191,48 @@ function SongPage() {
     });
   }, [isPlaying]);
 
+  const playRelative = useCallback(
+    (delta: 1 | -1, showMenuBar: boolean) => {
+      if (playlist.length <= 1) return;
+      const index = playlist.findIndex((item) => item.id === id);
+      if (index < 0) return;
+      const nextTrack = playlist[(index + delta + playlist.length) % playlist.length];
+      if (!nextTrack) return;
+      currentTimeRef.current = 0;
+      skipToHiddenRef.current = !showMenuBar;
+      setIsPlaying(true);
+      if (showMenuBar) {
+        wakeHud(false);
+      } else {
+        hideHud();
+        flashTitleHint();
+      }
+      void navigate({
+        to: "/song/$id",
+        params: { id: nextTrack.id },
+        search: dark ? { tv: "1" } : { tv: undefined },
+        replace: true,
+      });
+    },
+    [dark, flashTitleHint, hideHud, id, navigate, playlist, wakeHud],
+  );
+
   const togglePlayPause = useCallback(() => {
     setIsPlaying((prev) => {
       const next = !prev;
       sendYouTubeCommand(iframeRef.current, next ? "playVideo" : "pauseVideo");
+      if (!next) {
+        setTitleHintVisible(false);
+        setHudVisible(true);
+        if (hudTimerRef.current !== null) {
+          window.clearTimeout(hudTimerRef.current);
+          hudTimerRef.current = null;
+        }
+      } else {
+        wakeHud(false);
+      }
       return next;
     });
-    wakeHud();
   }, [wakeHud]);
 
   const seekBy = useCallback(
@@ -139,60 +240,131 @@ function SongPage() {
       const next = Math.max(0, currentTimeRef.current + deltaSeconds);
       currentTimeRef.current = next;
       seekYouTubeTo(iframeRef.current, next);
-      wakeHud();
+      wakeHud(false);
     },
     [wakeHud],
   );
 
-  useTvSpatialNav(dark, isFullscreen ? stageRef : rootRef, isFullscreen ? exitFullscreenMode : undefined);
+  useTvSpatialNav(
+    dark,
+    isFullscreen || tvOnly ? stageRef : rootRef,
+    isFullscreen || tvOnly ? exitFullscreenMode : undefined,
+  );
 
   useEffect(() => {
     currentTimeRef.current = 0;
-    setIsFullscreen(false);
-    setIsPlaying(dark);
-  }, [id, dark]);
+    const hideNext = skipToHiddenRef.current;
+    skipToHiddenRef.current = false;
+    setIsFullscreen(tvOnly);
+    setIsPlaying(tvOnly);
+    if (hideNext) {
+      setHudVisible(false);
+    } else {
+      setHudVisible(true);
+      if (tvOnly) {
+        window.requestAnimationFrame(() => {
+          fsPlayBtnRef.current?.focus({ preventScroll: true });
+        });
+      }
+    }
+  }, [id, tvOnly]);
 
   useEffect(() => {
     function onFullscreenChange() {
-      if (!document.fullscreenElement && !isFireTvWebView()) {
+      if (!document.fullscreenElement && !isFireTvWebView() && !tvOnly) {
         setIsFullscreen(false);
       }
     }
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
+  }, [tvOnly]);
 
   useEffect(() => {
-    if (!isFullscreen) {
-      if (hudTimerRef.current !== null) {
-        window.clearTimeout(hudTimerRef.current);
-        hudTimerRef.current = null;
-      }
+    const activePlayer = isFullscreen || tvOnly;
+    if (!activePlayer) {
+      clearHudTimers();
       setHudVisible(true);
       return;
     }
 
-    wakeHud();
-    function onActivity() {
-      wakeHud();
+    if (hudVisible && isPlaying) {
+      if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+      hudTimerRef.current = window.setTimeout(() => {
+        setHudVisible(false);
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && hudBarRef.current?.contains(focused)) {
+          focused.blur();
+        }
+      }, 4000);
+    } else if (!isPlaying) {
+      setHudVisible(true);
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
     }
-    window.addEventListener("keydown", onActivity, true);
-    window.addEventListener("pointerdown", onActivity, true);
-    window.addEventListener("mousemove", onActivity, true);
+
+    function onPointerActivity() {
+      wakeHud(false);
+    }
+
+    function onKeyDownCapture(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        exitFullscreenMode();
+        return;
+      }
+
+      if (!hudVisible) {
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          playRelative(1, false);
+          return;
+        }
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          playRelative(-1, false);
+          return;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          wakeHud(true);
+          return;
+        }
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          togglePlayPause();
+          return;
+        }
+      } else {
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          hideHud();
+          return;
+        }
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+          wakeHud(false);
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDownCapture, true);
+    window.addEventListener("pointerdown", onPointerActivity, true);
+    window.addEventListener("mousemove", onPointerActivity, true);
     return () => {
-      window.removeEventListener("keydown", onActivity, true);
-      window.removeEventListener("pointerdown", onActivity, true);
-      window.removeEventListener("mousemove", onActivity, true);
+      window.removeEventListener("keydown", onKeyDownCapture, true);
+      window.removeEventListener("pointerdown", onPointerActivity, true);
+      window.removeEventListener("mousemove", onPointerActivity, true);
       if (hudTimerRef.current !== null) {
         window.clearTimeout(hudTimerRef.current);
         hudTimerRef.current = null;
       }
     };
-  }, [isFullscreen, isPlaying, wakeHud]);
+  }, [clearHudTimers, exitFullscreenMode, hideHud, hudVisible, isFullscreen, isPlaying, playRelative, togglePlayPause, tvOnly, wakeHud]);
 
   useEffect(() => {
     window.__tvHandleBack = () => {
-      if (isFullscreen) {
+      if (isFullscreen || tvOnly) {
         exitFullscreenMode();
         return true;
       }
@@ -201,7 +373,7 @@ function SongPage() {
     return () => {
       delete window.__tvHandleBack;
     };
-  }, [exitFullscreenMode, isFullscreen]);
+  }, [exitFullscreenMode, isFullscreen, tvOnly]);
 
   useEffect(() => {
     function onMessage(event: MessageEvent) {
@@ -232,11 +404,11 @@ function SongPage() {
       if (detail === "play") {
         setIsPlaying(true);
         sendYouTubeCommand(iframeRef.current, "playVideo");
-        wakeHud();
+        wakeHud(false);
       } else if (detail === "pause") {
         setIsPlaying(false);
         sendYouTubeCommand(iframeRef.current, "pauseVideo");
-        wakeHud();
+        wakeHud(false);
       } else if (detail === "rewind") {
         seekBy(-10);
       } else if (detail === "forward") {
@@ -307,6 +479,120 @@ function SongPage() {
     window.setTimeout(() => setCopied(""), 1600);
   }
 
+  if (tvOnly) {
+    return (
+      <div
+        ref={stageRef}
+        data-tv-root="true"
+        className="fixed inset-0 z-50 flex h-screen w-screen flex-col bg-black text-cream"
+      >
+        <div className="relative h-full min-h-0 w-full flex-1 bg-transparent">
+          <iframe
+            ref={iframeRef}
+            key={track.id}
+            className="block h-full w-full border-0"
+            src={embedUrl(track.id, { autoplay: true, jsApi: true })}
+            title={track.song}
+            onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+
+        {titleHintVisible && !hudVisible ? (
+          <div className="pointer-events-none absolute top-8 left-8 z-20 max-w-2xl rounded-2xl border border-cream/20 bg-night/90 px-5 py-3 sm:top-10 sm:left-14">
+            <p className="truncate text-xs font-semibold text-gold">{track.artist || copy.classic}</p>
+            <p className="truncate font-display text-lg text-cream sm:text-xl">{track.song}</p>
+          </div>
+        ) : null}
+
+        <div
+          ref={hudBarRef}
+          aria-hidden={!hudVisible && isPlaying}
+          className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-8 pt-14 pb-8 transition-opacity duration-200 sm:px-14 sm:pb-10 ${
+            hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        >
+          <div className="min-w-0 flex-1 pr-2">
+            <p className="truncate text-xs font-semibold text-gold">{track.artist || copy.classic}</p>
+            <p className="truncate font-display text-lg leading-snug text-cream sm:text-xl">{track.song}</p>
+          </div>
+          {playlist.length > 1 ? (
+            <button
+              type="button"
+              aria-label={copy.prevSong}
+              onClick={() => playRelative(-1, true)}
+              className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+            >
+              <SkipBack className="size-4" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-label={copy.rewind10}
+            onClick={() => seekBy(-10)}
+            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+          >
+            <RotateCcw className="size-4" />
+            <span>{copy.rewind10}</span>
+          </button>
+          <button
+            ref={fsPlayBtnRef}
+            type="button"
+            aria-label={isPlaying ? copy.pause : copy.play}
+            onClick={togglePlayPause}
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
+          >
+            {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
+            <span>{isPlaying ? copy.pause : copy.play}</span>
+          </button>
+          <button
+            type="button"
+            aria-label={copy.forward10}
+            onClick={() => seekBy(10)}
+            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+          >
+            <RotateCw className="size-4" />
+            <span>{copy.forward10}</span>
+          </button>
+          {playlist.length > 1 ? (
+            <button
+              type="button"
+              aria-label={copy.nextSong}
+              onClick={() => playRelative(1, true)}
+              className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+            >
+              <SkipForward className="size-4" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={isFav(track.id)}
+            aria-label={isFav(track.id) ? copy.removeFav : copy.addFav}
+            onClick={() => {
+              toggleFav(track.id);
+              wakeHud(false);
+            }}
+            className={`flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 ${
+              isFav(track.id) ? "text-gold" : "text-cream"
+            }`}
+          >
+            <Heart className="size-5" fill={isFav(track.id) ? "currentColor" : "none"} />
+          </button>
+          <button
+            type="button"
+            aria-label={copy.closePlayer}
+            onClick={exitFullscreenMode}
+            className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={rootRef}
@@ -365,7 +651,7 @@ function SongPage() {
               ref={iframeRef}
               key={track.id}
               className={isFullscreen ? "block h-full w-full border-0" : "block aspect-video w-full border-0"}
-              src={embedUrl(track.id, { autoplay: dark, jsApi: true })}
+              src={embedUrl(track.id, { autoplay: isFullscreen, jsApi: true })}
               title={track.song}
               onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
@@ -373,8 +659,24 @@ function SongPage() {
               referrerPolicy="strict-origin-when-cross-origin"
             />
           </div>
+          {isFullscreen && titleHintVisible && !hudVisible ? (
+            <div className="pointer-events-none absolute top-8 left-8 z-20 max-w-2xl rounded-2xl border border-cream/20 bg-night/90 px-5 py-3 sm:top-10 sm:left-14">
+              <p className="truncate text-xs font-semibold text-gold">{track.artist || copy.classic}</p>
+              <p className="truncate font-display text-lg text-cream sm:text-xl">{track.song}</p>
+            </div>
+          ) : null}
+          {isFullscreen && !hudVisible ? (
+            <button
+              type="button"
+              aria-label={copy.nowPlaying}
+              onClick={() => wakeHud(true)}
+              className="absolute inset-x-0 bottom-0 z-10 h-16 bg-transparent"
+            />
+          ) : null}
           {isFullscreen ? (
             <div
+              ref={hudBarRef}
+              aria-hidden={!hudVisible && isPlaying}
               className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-8 pt-14 pb-8 transition-opacity duration-200 sm:px-14 sm:pb-10 ${
                 hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
               }`}
@@ -383,6 +685,16 @@ function SongPage() {
                 <p className="truncate text-xs font-semibold text-gold">{track.artist || copy.classic}</p>
                 <p className="truncate font-display text-lg leading-snug text-cream sm:text-xl">{track.song}</p>
               </div>
+              {playlist.length > 1 ? (
+                <button
+                  type="button"
+                  aria-label={copy.prevSong}
+                  onClick={() => playRelative(-1, true)}
+                  className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+                >
+                  <SkipBack className="size-4" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 aria-label={copy.rewind10}
@@ -411,13 +723,23 @@ function SongPage() {
                 <RotateCw className="size-4" />
                 <span>{copy.forward10}</span>
               </button>
+              {playlist.length > 1 ? (
+                <button
+                  type="button"
+                  aria-label={copy.nextSong}
+                  onClick={() => playRelative(1, true)}
+                  className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+                >
+                  <SkipForward className="size-4" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 aria-pressed={isFav(track.id)}
                 aria-label={isFav(track.id) ? copy.removeFav : copy.addFav}
                 onClick={() => {
                   toggleFav(track.id);
-                  wakeHud();
+                  wakeHud(false);
                 }}
                 className={`flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 ${
                   isFav(track.id) ? "text-gold" : "text-cream"
@@ -427,12 +749,11 @@ function SongPage() {
               </button>
               <button
                 type="button"
-                aria-label={copy.exitFullscreen}
+                aria-label={copy.closePlayer}
                 onClick={exitFullscreenMode}
-                className="inline-flex h-11 items-center gap-2 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+                className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
               >
-                <Minimize2 className="size-4" />
-                <span className="hidden sm:inline">{copy.exitFullscreen}</span>
+                <X className="size-5" />
               </button>
             </div>
           ) : null}

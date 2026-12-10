@@ -93,6 +93,8 @@ export function useTvSpatialNav(
     if (!enabled) return;
 
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
+
       if (event.key === "Escape" && onEscape) {
         const activeEl = document.activeElement as HTMLElement | null;
         if (activeEl?.tagName !== "INPUT") {
@@ -128,8 +130,14 @@ export function useTvSpatialNav(
       event.preventDefault();
 
       if (!activeEl || !candidates.includes(activeEl)) {
+        const inViewport = candidates.find((el) => {
+          const rect = el.getBoundingClientRect();
+          return rect.top >= 0 && rect.bottom <= window.innerHeight;
+        });
         const fallback =
-          candidates.find((el) => el.dataset.tv === "search") ?? candidates[0];
+          inViewport ??
+          candidates.find((el) => el.dataset.tv === "search") ??
+          candidates[0];
         fallback.focus({ preventScroll: true });
         fallback.scrollIntoView({ block: "nearest", inline: "nearest" });
         return;

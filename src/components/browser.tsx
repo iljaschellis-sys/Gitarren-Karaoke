@@ -4,14 +4,14 @@ import {
   Download,
   ExternalLink,
   Heart,
-  Maximize2,
-  Minimize2,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   RotateCw,
   Search,
+  SkipBack,
+  SkipForward,
   Tv,
   WifiOff,
   X,
@@ -58,18 +58,18 @@ export function Browser({
   const [fireTv, setFireTv] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [hudVisible, setHudVisible] = useState(true);
+  const [titleHintVisible, setTitleHintVisible] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const videoBoxRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const playBtnRef = useRef<HTMLButtonElement>(null);
   const fsPlayBtnRef = useRef<HTMLButtonElement>(null);
-  const fullscreenBtnRef = useRef<HTMLButtonElement>(null);
+  const hudBarRef = useRef<HTMLDivElement>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const currentTimeRef = useRef(0);
   const hudTimerRef = useRef<number | null>(null);
+  const titleHintTimerRef = useRef<number | null>(null);
+  const didEnterBrowserFullscreenRef = useRef(false);
   const songTotal = live.tracks.filter((track) => track.kind === "song").length;
   const items = queryTracks(filters, favs, live.tracks);
   const remoteOn =
@@ -91,81 +91,153 @@ export function Browser({
     ? (live.tracks.find((track) => track.artistKey === filters.artist)?.artist ?? filters.artist)
     : "";
 
-  const wakeHud = useCallback(() => {
-    setHudVisible(true);
+  const playlist = (bandView ? grouped.flatMap((group) => group.songs) : shown).filter(
+    (track) => track.kind === "song",
+  );
+
+  const clearHudTimers = useCallback(() => {
     if (hudTimerRef.current !== null) {
       window.clearTimeout(hudTimerRef.current);
       hudTimerRef.current = null;
     }
-    if (isFullscreen && isPlaying) {
-      hudTimerRef.current = window.setTimeout(() => {
-        setHudVisible(false);
-      }, 4500);
+    if (titleHintTimerRef.current !== null) {
+      window.clearTimeout(titleHintTimerRef.current);
+      titleHintTimerRef.current = null;
     }
-  }, [isFullscreen, isPlaying]);
-
-  const exitFullscreenMode = useCallback(() => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => undefined);
-    }
-    setIsFullscreen(false);
-    setHudVisible(true);
-    window.requestAnimationFrame(() => {
-      if (fullscreenBtnRef.current?.isConnected) {
-        fullscreenBtnRef.current.focus({ preventScroll: true });
-      }
-    });
   }, []);
 
-  const enterFullscreenMode = useCallback(() => {
-    if (!isPlaying) {
-      setIsPlaying(true);
-      sendYouTubeCommand(iframeRef.current, "playVideo");
+  const wakeHud = useCallback(
+    (focusPlay = false) => {
+      setTitleHintVisible(false);
+      setHudVisible(true);
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
+      if (activeId && isPlaying) {
+        hudTimerRef.current = window.setTimeout(() => {
+          setHudVisible(false);
+          const focused = document.activeElement;
+          if (focused instanceof HTMLElement && hudBarRef.current?.contains(focused)) {
+            focused.blur();
+          }
+        }, 4000);
+      }
+      if (focusPlay) {
+        window.requestAnimationFrame(() => {
+          fsPlayBtnRef.current?.focus({ preventScroll: true });
+        });
+      }
+    },
+    [activeId, isPlaying],
+  );
+
+  const hideHud = useCallback(() => {
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+      hudTimerRef.current = null;
     }
-    setHudVisible(true);
-    setIsFullscreen(true);
-    if (!isFireTvWebView() && stageRef.current?.requestFullscreen) {
-      stageRef.current.requestFullscreen().catch(() => {
-        setIsFullscreen(true);
-      });
+    setHudVisible(false);
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && hudBarRef.current?.contains(focused)) {
+      focused.blur();
     }
-    window.requestAnimationFrame(() => {
-      fsPlayBtnRef.current?.focus({ preventScroll: true });
-    });
-  }, [isPlaying]);
+  }, []);
+
+  const flashTitleHint = useCallback(() => {
+    setTitleHintVisible(true);
+    if (titleHintTimerRef.current !== null) {
+      window.clearTimeout(titleHintTimerRef.current);
+    }
+    titleHintTimerRef.current = window.setTimeout(() => {
+      setTitleHintVisible(false);
+    }, 2600);
+  }, []);
 
   const closeActive = useCallback(() => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => undefined);
-    }
-    setIsFullscreen(false);
+    const closingId = activeId;
+    clearHudTimers();
+    setTitleHintVisible(false);
+    setHudVisible(true);
     setActiveId(null);
     currentTimeRef.current = 0;
+    if (document.fullscreenElement) {
+      didEnterBrowserFullscreenRef.current = false;
+      document.exitFullscreen().catch(() => undefined);
+    }
     window.requestAnimationFrame(() => {
-      if (lastTriggerRef.current?.isConnected) {
-        lastTriggerRef.current.focus({ preventScroll: true });
+      const targetRow =
+        closingId && rootRef.current
+          ? [...rootRef.current.querySelectorAll<HTMLElement>("button[data-song-id]")].find(
+              (el) => el.dataset.songId === closingId,
+            )
+          : undefined;
+      const focusTarget = targetRow?.isConnected
+        ? targetRow
+        : lastTriggerRef.current?.isConnected
+          ? lastTriggerRef.current
+          : null;
+      if (focusTarget) {
+        focusTarget.focus({ preventScroll: true });
+        focusTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
       lastTriggerRef.current = null;
     });
-  }, []);
+  }, [activeId, clearHudTimers]);
 
   const openTrack = useCallback((id: string) => {
     if (document.activeElement instanceof HTMLElement) {
       lastTriggerRef.current = document.activeElement;
     }
     currentTimeRef.current = 0;
-    setIsFullscreen(false);
+    setTitleHintVisible(false);
+    setHudVisible(true);
     setIsPlaying(true);
     setActiveId(id);
+    if (!isFireTvWebView() && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+      didEnterBrowserFullscreenRef.current = true;
+      document.documentElement.requestFullscreen().catch(() => {
+        didEnterBrowserFullscreenRef.current = false;
+      });
+    }
   }, []);
+
+  const playRelative = useCallback(
+    (delta: 1 | -1, showMenuBar: boolean) => {
+      if (!activeId || playlist.length <= 1) return;
+      const index = playlist.findIndex((track) => track.id === activeId);
+      if (index < 0) return;
+      const nextTrack = playlist[(index + delta + playlist.length) % playlist.length];
+      if (!nextTrack) return;
+      currentTimeRef.current = 0;
+      setIsPlaying(true);
+      setActiveId(nextTrack.id);
+      if (showMenuBar) {
+        wakeHud(false);
+      } else {
+        hideHud();
+        flashTitleHint();
+      }
+    },
+    [activeId, flashTitleHint, hideHud, playlist, wakeHud],
+  );
 
   const togglePlayPause = useCallback(() => {
     setIsPlaying((prev) => {
       const next = !prev;
       sendYouTubeCommand(iframeRef.current, next ? "playVideo" : "pauseVideo");
+      if (!next) {
+        setTitleHintVisible(false);
+        setHudVisible(true);
+        if (hudTimerRef.current !== null) {
+          window.clearTimeout(hudTimerRef.current);
+          hudTimerRef.current = null;
+        }
+      } else {
+        wakeHud(false);
+      }
       return next;
     });
-    wakeHud();
   }, [wakeHud]);
 
   const seekBy = useCallback(
@@ -173,7 +245,7 @@ export function Browser({
       const next = Math.max(0, currentTimeRef.current + deltaSeconds);
       currentTimeRef.current = next;
       seekYouTubeTo(iframeRef.current, next);
-      wakeHud();
+      wakeHud(false);
     },
     [wakeHud],
   );
@@ -181,62 +253,105 @@ export function Browser({
   useEffect(() => {
     if (!activeId) return;
     touchRecent(activeId);
-    const node = stageRef.current;
-    if (node) {
-      const box = node.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > window.innerHeight) node.scrollIntoView({ block: "start" });
+    if (hudVisible) {
+      wakeHud(true);
     }
-    if (tv) {
-      window.requestAnimationFrame(() => {
-        playBtnRef.current?.focus({ preventScroll: true });
-      });
-    }
-  }, [activeId, tv]);
+  }, [activeId]);
 
   useEffect(() => {
     function onFullscreenChange() {
-      if (!document.fullscreenElement && !isFireTvWebView()) {
-        setIsFullscreen(false);
+      if (!document.fullscreenElement && didEnterBrowserFullscreenRef.current) {
+        didEnterBrowserFullscreenRef.current = false;
+        closeActive();
       }
     }
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
+  }, [closeActive]);
 
   useEffect(() => {
-    if (!isFullscreen) {
+    if (!activeId) {
+      clearHudTimers();
+      return;
+    }
+
+    if (hudVisible && isPlaying) {
+      if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+      hudTimerRef.current = window.setTimeout(() => {
+        setHudVisible(false);
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && hudBarRef.current?.contains(focused)) {
+          focused.blur();
+        }
+      }, 4000);
+    } else if (!isPlaying) {
+      setHudVisible(true);
       if (hudTimerRef.current !== null) {
         window.clearTimeout(hudTimerRef.current);
         hudTimerRef.current = null;
       }
-      setHudVisible(true);
-      return;
     }
 
-    wakeHud();
-    function onActivity() {
-      wakeHud();
+    function onPointerActivity() {
+      wakeHud(false);
     }
-    window.addEventListener("keydown", onActivity, true);
-    window.addEventListener("pointerdown", onActivity, true);
-    window.addEventListener("mousemove", onActivity, true);
+
+    function onKeyDownCapture(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeActive();
+        return;
+      }
+
+      if (!hudVisible) {
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          playRelative(1, false);
+          return;
+        }
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          playRelative(-1, false);
+          return;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          wakeHud(true);
+          return;
+        }
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          togglePlayPause();
+          return;
+        }
+      } else {
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          hideHud();
+          return;
+        }
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+          wakeHud(false);
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDownCapture, true);
+    window.addEventListener("pointerdown", onPointerActivity, true);
+    window.addEventListener("mousemove", onPointerActivity, true);
     return () => {
-      window.removeEventListener("keydown", onActivity, true);
-      window.removeEventListener("pointerdown", onActivity, true);
-      window.removeEventListener("mousemove", onActivity, true);
+      window.removeEventListener("keydown", onKeyDownCapture, true);
+      window.removeEventListener("pointerdown", onPointerActivity, true);
+      window.removeEventListener("mousemove", onPointerActivity, true);
       if (hudTimerRef.current !== null) {
         window.clearTimeout(hudTimerRef.current);
         hudTimerRef.current = null;
       }
     };
-  }, [isFullscreen, isPlaying, wakeHud]);
+  }, [activeId, clearHudTimers, closeActive, hideHud, hudVisible, isPlaying, playRelative, togglePlayPause, wakeHud]);
 
   useEffect(() => {
     window.__tvHandleBack = () => {
-      if (isFullscreen) {
-        exitFullscreenMode();
-        return true;
-      }
       if (activeId) {
         closeActive();
         return true;
@@ -246,7 +361,7 @@ export function Browser({
     return () => {
       delete window.__tvHandleBack;
     };
-  }, [activeId, closeActive, exitFullscreenMode, isFullscreen]);
+  }, [activeId, closeActive]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -279,11 +394,11 @@ export function Browser({
       if (detail === "play") {
         setIsPlaying(true);
         sendYouTubeCommand(iframeRef.current, "playVideo");
-        wakeHud();
+        wakeHud(false);
       } else if (detail === "pause") {
         setIsPlaying(false);
         sendYouTubeCommand(iframeRef.current, "pauseVideo");
-        wakeHud();
+        wakeHud(false);
       } else if (detail === "rewind") {
         seekBy(-10);
       } else if (detail === "forward") {
@@ -302,9 +417,22 @@ export function Browser({
 
   useTvSpatialNav(
     tv,
-    isFullscreen ? stageRef : rootRef,
-    isFullscreen ? exitFullscreenMode : activeId ? closeActive : undefined,
+    activeId ? stageRef : rootRef,
+    activeId ? closeActive : undefined,
   );
+
+  function jumpToBand(letter: string) {
+    const section = document.getElementById(`band-${letter}`);
+    if (!section) return;
+    section.scrollIntoView({ block: "start" });
+    const firstSong = section.querySelector<HTMLElement>("button[data-tv='card']");
+    if (firstSong) {
+      window.requestAnimationFrame(() => {
+        firstSong.focus({ preventScroll: true });
+        firstSong.scrollIntoView({ block: "center", inline: "nearest" });
+      });
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -501,41 +629,14 @@ export function Browser({
       {active && active.kind === "song" ? (
         <div
           ref={stageRef}
-          data-tv-sticky={!isFullscreen && !tv ? "true" : undefined}
-          className={
-            isFullscreen
-              ? "fixed inset-0 z-50 flex h-screen w-screen flex-col bg-black text-cream"
-              : tv
-                ? "relative z-20 border-b border-cream/15 bg-night"
-                : "sticky top-0 z-30 border-b border-line bg-paper dark:border-cream/15 dark:bg-night"
-          }
+          className="fixed inset-0 z-50 flex h-screen w-screen flex-col bg-black text-cream"
         >
-          <div
-            className={
-              isFullscreen
-                ? "relative flex h-full min-h-0 w-full flex-1 flex-col"
-                : tv
-                  ? "mx-auto flex max-w-6xl flex-col gap-3 px-8 py-4 sm:px-14"
-                  : "mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3"
-            }
-          >
-            {!isFullscreen ? (
-              <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>{copy.nowPlaying}</p>
-            ) : null}
-            <div
-              ref={videoBoxRef}
-              className={
-                isFullscreen
-                  ? "relative h-full min-h-0 w-full flex-1 bg-transparent"
-                  : tv
-                    ? "bg-transparent"
-                    : "overflow-hidden rounded-xl bg-night"
-              }
-            >
+          <div className="relative flex h-full min-h-0 w-full flex-1 flex-col">
+            <div className="relative h-full min-h-0 w-full flex-1 bg-transparent">
               <iframe
                 ref={iframeRef}
                 key={active.id}
-                className={isFullscreen ? "block h-full w-full border-0" : "block aspect-video w-full border-0"}
+                className="block h-full w-full border-0"
                 src={embedUrl(active.id, { autoplay: true, jsApi: true })}
                 title={active.song}
                 onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
@@ -544,143 +645,115 @@ export function Browser({
                 referrerPolicy="strict-origin-when-cross-origin"
               />
             </div>
-            {!isFullscreen ? (
-              <>
-                <p className={`text-xs ${tv ? "text-cream/70" : "text-muted dark:text-cream/70"}`}>{copy.viewHint}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className={`truncate text-xs font-semibold ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>
-                      {active.artist || copy.classic}
-                    </p>
-                    <p className="truncate font-display text-lg leading-snug">{active.song}</p>
-                  </div>
-                  <button
-                    ref={playBtnRef}
-                    type="button"
-                    aria-label={isPlaying ? copy.pause : copy.play}
-                    onClick={togglePlayPause}
-                    className="inline-flex h-11 items-center gap-2 rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
-                  >
-                    {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
-                    <span>{isPlaying ? copy.pause : copy.play}</span>
-                  </button>
-                  <button
-                    ref={fullscreenBtnRef}
-                    type="button"
-                    aria-label={copy.fullscreen}
-                    onClick={enterFullscreenMode}
-                    className={`inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium ${
-                      tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
-                    }`}
-                  >
-                    <Maximize2 className="size-4" />
-                    <span className="hidden sm:inline">{copy.fullscreen}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={isFav(active.id)}
-                    aria-label={isFav(active.id) ? copy.removeFav : copy.addFav}
-                    onClick={() => toggleFav(active.id)}
-                    className={`flex size-11 items-center justify-center rounded-full border ${
-                      tv ? "border-cream/20" : "border-line bg-cream dark:border-cream/20 dark:bg-panel"
-                    } ${isFav(active.id) ? "text-wood dark:text-gold" : tv ? "text-cream" : "text-ink dark:text-cream"}`}
-                  >
-                    <Heart className="size-5" fill={isFav(active.id) ? "currentColor" : "none"} />
-                  </button>
-                  {!fireTv ? (
-                    <button
-                      type="button"
-                      aria-label={copy.openYoutube}
-                      onClick={() => openYouTube(active.id)}
-                      className={`inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium ${
-                        tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
-                      }`}
-                    >
-                      <ExternalLink className="size-4" />
-                      <span className="hidden sm:inline">{copy.openYoutube}</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    aria-label={copy.closePlayer}
-                    onClick={closeActive}
-                    className={`flex size-11 items-center justify-center rounded-full ${tv ? "text-cream" : "text-ink dark:text-cream"}`}
-                  >
-                    <X className="size-5" />
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div
-                className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-8 pt-14 pb-8 transition-opacity duration-200 sm:px-14 sm:pb-10 ${
-                  hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
-                }`}
-              >
-                <div className="min-w-0 flex-1 pr-2">
-                  <p className="truncate text-xs font-semibold text-gold">{active.artist || copy.classic}</p>
-                  <p className="truncate font-display text-lg leading-snug text-cream sm:text-xl">{active.song}</p>
-                </div>
+
+            {titleHintVisible && !hudVisible ? (
+              <div className="pointer-events-none absolute top-8 left-8 z-20 max-w-2xl rounded-2xl border border-cream/20 bg-night/90 px-5 py-3 sm:top-10 sm:left-14">
+                <p className="truncate text-xs font-semibold text-gold">{active.artist || copy.classic}</p>
+                <p className="truncate font-display text-lg text-cream sm:text-xl">{active.song}</p>
+              </div>
+            ) : null}
+
+            {!hudVisible && !tv ? (
+              <button
+                type="button"
+                aria-label={copy.nowPlaying}
+                onClick={() => wakeHud(true)}
+                className="absolute inset-x-0 bottom-0 z-10 h-16 bg-transparent"
+              />
+            ) : null}
+
+            <div
+              ref={hudBarRef}
+              aria-hidden={!hudVisible && isPlaying}
+              className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-8 pt-14 pb-8 transition-opacity duration-200 sm:px-14 sm:pb-10 ${
+                hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+              }`}
+            >
+              <div className="min-w-0 flex-1 pr-2">
+                <p className="truncate text-xs font-semibold text-gold">{active.artist || copy.classic}</p>
+                <p className="truncate font-display text-lg leading-snug text-cream sm:text-xl">{active.song}</p>
+              </div>
+              {playlist.length > 1 ? (
                 <button
                   type="button"
-                  aria-label={copy.rewind10}
-                  onClick={() => seekBy(-10)}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
-                >
-                  <RotateCcw className="size-4" />
-                  <span>{copy.rewind10}</span>
-                </button>
-                <button
-                  ref={fsPlayBtnRef}
-                  type="button"
-                  aria-label={isPlaying ? copy.pause : copy.play}
-                  onClick={togglePlayPause}
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
-                >
-                  {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
-                  <span>{isPlaying ? copy.pause : copy.play}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={copy.forward10}
-                  onClick={() => seekBy(10)}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
-                >
-                  <RotateCw className="size-4" />
-                  <span>{copy.forward10}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={isFav(active.id)}
-                  aria-label={isFav(active.id) ? copy.removeFav : copy.addFav}
-                  onClick={() => {
-                    toggleFav(active.id);
-                    wakeHud();
-                  }}
-                  className={`flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 ${
-                    isFav(active.id) ? "text-gold" : "text-cream"
-                  }`}
-                >
-                  <Heart className="size-5" fill={isFav(active.id) ? "currentColor" : "none"} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={copy.exitFullscreen}
-                  onClick={exitFullscreenMode}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
-                >
-                  <Minimize2 className="size-4" />
-                  <span className="hidden sm:inline">{copy.exitFullscreen}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={copy.closePlayer}
-                  onClick={closeActive}
+                  aria-label={copy.prevSong}
+                  onClick={() => playRelative(-1, true)}
                   className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
                 >
-                  <X className="size-5" />
+                  <SkipBack className="size-4" />
                 </button>
-              </div>
-            )}
+              ) : null}
+              <button
+                type="button"
+                aria-label={copy.rewind10}
+                onClick={() => seekBy(-10)}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+              >
+                <RotateCcw className="size-4" />
+                <span>{copy.rewind10}</span>
+              </button>
+              <button
+                ref={fsPlayBtnRef}
+                type="button"
+                aria-label={isPlaying ? copy.pause : copy.play}
+                onClick={togglePlayPause}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-wood px-4 text-sm font-medium text-cream transition-colors hover:bg-wood-deep"
+              >
+                {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
+                <span>{isPlaying ? copy.pause : copy.play}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={copy.forward10}
+                onClick={() => seekBy(10)}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-cream/25 bg-night/90 px-3 text-sm font-medium text-cream"
+              >
+                <RotateCw className="size-4" />
+                <span>{copy.forward10}</span>
+              </button>
+              {playlist.length > 1 ? (
+                <button
+                  type="button"
+                  aria-label={copy.nextSong}
+                  onClick={() => playRelative(1, true)}
+                  className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+                >
+                  <SkipForward className="size-4" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-pressed={isFav(active.id)}
+                aria-label={isFav(active.id) ? copy.removeFav : copy.addFav}
+                onClick={() => {
+                  toggleFav(active.id);
+                  wakeHud(false);
+                }}
+                className={`flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 ${
+                  isFav(active.id) ? "text-gold" : "text-cream"
+                }`}
+              >
+                <Heart className="size-5" fill={isFav(active.id) ? "currentColor" : "none"} />
+              </button>
+              {!fireTv ? (
+                <button
+                  type="button"
+                  aria-label={copy.openYoutube}
+                  onClick={() => openYouTube(active.id)}
+                  className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+                >
+                  <ExternalLink className="size-4" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-label={copy.closePlayer}
+                onClick={closeActive}
+                className="flex size-11 items-center justify-center rounded-full border border-cream/25 bg-night/90 text-cream"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
@@ -770,17 +843,18 @@ export function Browser({
         </div>
 
         {bandView && letters.length > 1 ? (
-          <nav className="edge-scroll -mx-4 flex gap-1 overflow-x-auto px-4" aria-label={copy.bands}>
+          <nav className="edge-scroll -mx-4 flex gap-1.5 overflow-x-auto px-4" aria-label={copy.bands}>
             {letters.map((letter) => (
-              <a
+              <button
                 key={letter}
-                href={`#band-${letter}`}
+                type="button"
+                onClick={() => jumpToBand(letter)}
                 className={`flex size-11 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${
-                  tv ? "border-cream/20 text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
+                  tv ? "border-cream/20 bg-panel text-cream" : "border-line bg-cream text-ink dark:border-cream/20 dark:bg-panel dark:text-cream"
                 }`}
               >
                 {letter}
-              </a>
+              </button>
             ))}
           </nav>
         ) : null}
