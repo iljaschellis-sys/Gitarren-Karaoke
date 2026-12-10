@@ -11,8 +11,10 @@ android {
         applicationId = "com.poypodboy.gitarrenkaraoke.firetv"
         minSdk = 22
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        val ciVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
+        val ciVersionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.$ciVersionCode"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
     }
 
     val keystorePath = System.getenv("KEYSTORE_PATH")

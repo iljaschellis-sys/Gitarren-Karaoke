@@ -43,23 +43,38 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Prepare signing keystore
+      - name: Restore fallback signing keystore cache
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/firetv-keystore
+          key: firetv-release-keystore-v1
+
+      - name: Prepare signing keystore & version
         run: |
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 10))
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=1.0.$VERSION_CODE" >> "$GITHUB_ENV"
+
+          mkdir -p "$RUNNER_TEMP/firetv-keystore"
+          KEYSTORE_FILE="$RUNNER_TEMP/firetv-keystore/release.jks"
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           else
-            keytool -genkeypair -v \
-              -keystore "$RUNNER_TEMP/release.jks" \
-              -storepass "firetv-karaoke-key" \
-              -keypass "firetv-karaoke-key" \
-              -alias "firetv" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Gitarren-Karaoke, O=PoyPodBoy, C=DE"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            if [ ! -f "$KEYSTORE_FILE" ]; then
+              keytool -genkeypair -v \
+                -keystore "$KEYSTORE_FILE" \
+                -storepass "firetv-karaoke-key" \
+                -keypass "firetv-karaoke-key" \
+                -alias "firetv" \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Gitarren-Karaoke, O=PoyPodBoy, C=DE"
+            fi
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASSWORD=firetv-karaoke-key" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=firetv" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=firetv-karaoke-key" >> "$GITHUB_ENV"
