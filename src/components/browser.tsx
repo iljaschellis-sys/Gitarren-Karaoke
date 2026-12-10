@@ -447,8 +447,8 @@ export function Browser({
   }
 
   function setMode(next: "song" | "bands" | "fav") {
-    if (next === "bands") onChange({ ...filters, kind: "song", view: "bands" });
-    else if (next === "fav") onChange({ ...filters, kind: "fav", view: "list" });
+    if (next === "bands") onChange({ ...filters, q: "", kind: "song", view: "bands" });
+    else if (next === "fav") onChange({ ...filters, q: "", kind: "fav", view: "list" });
     else onChange({ ...filters, kind: "song", view: "list" });
   }
 
@@ -542,44 +542,46 @@ export function Browser({
               ) : null}
             </div>
           </div>
-          <form onSubmit={submit}>
-            <label className="sr-only" htmlFor="song-search">
-              {copy.searchLabel}
-            </label>
-            <div className="relative">
-              <Search
-                className={`pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 ${tv ? "text-gold" : "text-muted dark:text-gold"}`}
-              />
-              <input
-                id="song-search"
-                data-tv="search"
-                value={filters.q}
-                onChange={(event) => onChange({ ...filters, q: event.target.value })}
-                placeholder={copy.searchPlaceholder}
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="search"
-                className={`w-full rounded-2xl border pr-12 pl-12 text-base outline-none ${
-                  tv
-                    ? "h-12 border-cream/20 bg-panel text-cream placeholder:text-cream/45 focus-visible:border-gold"
-                    : "h-12 border-line bg-cream text-ink placeholder:text-muted focus-visible:border-wood dark:border-cream/20 dark:bg-panel dark:text-cream dark:placeholder:text-cream/45 dark:focus-visible:border-gold"
-                }`}
-              />
-              {filters.q ? (
-                <button
-                  type="button"
-                  aria-label={copy.clearSearch}
-                  onClick={() => onChange({ ...filters, q: "" })}
-                  className={`absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full ${
-                    tv ? "text-cream" : "text-ink dark:text-cream"
+          {modeKey === "song" ? (
+            <form onSubmit={submit}>
+              <label className="sr-only" htmlFor="song-search">
+                {copy.searchLabel}
+              </label>
+              <div className="relative">
+                <Search
+                  className={`pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 ${tv ? "text-gold" : "text-muted dark:text-gold"}`}
+                />
+                <input
+                  id="song-search"
+                  data-tv="search"
+                  value={filters.q}
+                  onChange={(event) => onChange({ ...filters, q: event.target.value })}
+                  placeholder={copy.searchPlaceholder}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="search"
+                  className={`w-full rounded-2xl border pr-12 pl-12 text-base outline-none ${
+                    tv
+                      ? "h-12 border-cream/20 bg-panel text-cream placeholder:text-cream/45 focus-visible:border-gold"
+                      : "h-12 border-line bg-cream text-ink placeholder:text-muted focus-visible:border-wood dark:border-cream/20 dark:bg-panel dark:text-cream dark:placeholder:text-cream/45 dark:focus-visible:border-gold"
                   }`}
-                >
-                  <X className="size-5" />
-                </button>
-              ) : null}
-            </div>
-          </form>
+                />
+                {filters.q ? (
+                  <button
+                    type="button"
+                    aria-label={copy.clearSearch}
+                    onClick={() => onChange({ ...filters, q: "" })}
+                    className={`absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full ${
+                      tv ? "text-cream" : "text-ink dark:text-cream"
+                    }`}
+                  >
+                    <X className="size-5" />
+                  </button>
+                ) : null}
+              </div>
+            </form>
+          ) : null}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div
               className={`flex rounded-full p-1 ${tv ? "bg-panel" : "border border-line bg-cream dark:border-cream/15 dark:bg-panel"}`}
