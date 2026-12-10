@@ -69,6 +69,12 @@ export function isFireTvWebView() {
   return navigator.userAgent.includes("GitarrenKaraokeFireTV");
 }
 
+export function getFireTvAppVersion(): string | null {
+  if (typeof navigator === "undefined") return null;
+  const match = navigator.userAgent.match(/GitarrenKaraokeFireTV\/([^\s]+)/);
+  return match?.[1] ?? null;
+}
+
 export function openYouTube(id: string) {
   const web = watchUrl(id);
   if (isFireTvWebView()) {

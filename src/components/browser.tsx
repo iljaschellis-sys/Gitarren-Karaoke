@@ -36,6 +36,7 @@ import { BRAND, formatStamp, useI18n } from "@/lib/i18n";
 import { useTvSpatialNav } from "@/lib/tv-nav";
 import {
   embedUrl,
+  getFireTvAppVersion,
   isFireTvWebView,
   openYouTube,
   seekYouTubeTo,
@@ -58,6 +59,7 @@ export function Browser({
   const { copy, locale } = useI18n();
   const { favs, recent, ready, toggleFav, isFav } = useLibrary();
   const [fireTv, setFireTv] = useState(false);
+  const [fireTvVersion, setFireTvVersion] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [hudVisible, setHudVisible] = useState(true);
@@ -504,6 +506,7 @@ export function Browser({
 
   useEffect(() => {
     setFireTv(isFireTvWebView());
+    setFireTvVersion(getFireTvAppVersion());
     try {
       const saved = window.localStorage.getItem("gk:kbd-lang");
       if (saved === "ru" || saved === "en") setKbdLayout(saved);
@@ -591,6 +594,11 @@ export function Browser({
                   )}
                   <span className="hidden md:inline">{copy.channel}</span>
                 </a>
+              ) : null}
+              {fireTvVersion ? (
+                <span className="text-xs font-medium tabular-nums text-cream/60">
+                  v{fireTvVersion}
+                </span>
               ) : null}
             </div>
           </div>

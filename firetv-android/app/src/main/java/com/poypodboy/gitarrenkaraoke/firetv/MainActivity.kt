@@ -218,11 +218,29 @@ class MainActivity : AppCompatActivity() {
         return container
     }
 
+    private fun getAppVersionName(): String {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    packageName,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            info.versionName?.takeIf { it.isNotBlank() } ?: "1.0"
+        } catch (_: Exception) {
+            "1.0"
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
+        val appVersion = getAppVersionName()
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -241,7 +259,7 @@ class MainActivity : AppCompatActivity() {
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = userAgentString
                 .replace("; wv)", ")")
-                .replace("Version/4.0 ", "") + " GitarrenKaraokeFireTV/1.0"
+                .replace("Version/4.0 ", "") + " GitarrenKaraokeFireTV/$appVersion"
         }
 
         webView.webChromeClient = object : WebChromeClient() {
