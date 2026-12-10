@@ -330,16 +330,17 @@ function SongPage() {
           ref={stageRef}
           className={
             isFullscreen
-              ? "fixed inset-0 z-50 flex flex-col bg-black text-cream"
+              ? "fixed inset-0 z-50 flex h-screen w-screen flex-col bg-black text-cream"
               : dark
-                ? "relative bg-black"
+                ? "relative bg-transparent"
                 : "relative overflow-hidden rounded-2xl bg-night"
           }
         >
-          <div className={isFullscreen ? "relative min-h-0 flex-1 bg-black" : "bg-black"}>
+          <div className={isFullscreen ? "relative h-full min-h-0 w-full flex-1 bg-transparent" : "bg-transparent"}>
             <iframe
               ref={iframeRef}
-              className={isFullscreen ? "h-full w-full transform-gpu" : "aspect-video w-full transform-gpu"}
+              key={track.id}
+              className={isFullscreen ? "block h-full w-full border-0" : "block aspect-video w-full border-0"}
               src={embedUrl(track.id, { autoplay: dark, jsApi: true })}
               title={track.song}
               onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
@@ -350,8 +351,8 @@ function SongPage() {
           </div>
           {isFullscreen ? (
             <div
-              className={`pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pt-12 pb-4 transition-opacity duration-200 sm:px-6 sm:pb-6 ${
-                hudVisible || !isPlaying ? "opacity-100" : "opacity-0"
+              className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pt-12 pb-4 transition-opacity duration-200 sm:px-6 sm:pb-6 ${
+                hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
               <div className="min-w-0 flex-1 pr-2">

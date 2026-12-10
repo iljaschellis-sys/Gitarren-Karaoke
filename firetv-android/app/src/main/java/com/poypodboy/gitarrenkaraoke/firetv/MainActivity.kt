@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -69,8 +70,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#140F0C"))
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            // Keep LAYER_TYPE_NONE with window hardware acceleration so SurfaceView/TextureView
+            // video layers inside YouTube iframes are not clipped by an offscreen FBO layer.
+            setBackgroundColor(Color.TRANSPARENT)
+            setLayerType(View.LAYER_TYPE_NONE, null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
             isFocusable = true
             isFocusableInTouchMode = true
         }
@@ -271,6 +277,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun openExternalUri(uri: Uri) {
         try {
+            val raw = uri.toString()
+            if (uri.scheme.equals("intent", ignoreCase = true)) {
+                val parsed = Intent.parseUri(raw, Intent.URI_INTENT_SCHEME).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (parsed.resolveActivity(packageManager) != null) {
+                    startActivity(parsed)
+                    return
+                }
+                val fallbackUrl = parsed.getStringExtra("browser_fallback_url")
+                if (!fallbackUrl.isNullOrBlank()) {
+                    val fallbackIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(fallbackIntent)
+                    return
+                }
+            }
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -379,6 +403,19 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+        webView.resumeTimers()
+        hideSystemBars()
+    }
+
+    override fun onPause() {
+        webView.onPause()
+        webView.pauseTimers()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

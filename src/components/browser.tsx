@@ -486,14 +486,16 @@ export function Browser({
       {active && active.kind === "song" ? (
         <div
           ref={stageRef}
-          data-tv-sticky={!isFullscreen ? "true" : undefined}
+          data-tv-sticky={!isFullscreen && !tv ? "true" : undefined}
           className={
             isFullscreen
-              ? "fixed inset-0 z-50 flex flex-col bg-black text-cream"
-              : `sticky top-0 z-30 border-b ${tv ? "border-cream/15 bg-night" : "border-line bg-paper dark:border-cream/15 dark:bg-night"}`
+              ? "fixed inset-0 z-50 flex h-screen w-screen flex-col bg-black text-cream"
+              : tv
+                ? "relative z-20 border-b border-cream/15 bg-night"
+                : "sticky top-0 z-30 border-b border-line bg-paper dark:border-cream/15 dark:bg-night"
           }
         >
-          <div className={isFullscreen ? "relative flex min-h-0 flex-1 flex-col" : "mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3"}>
+          <div className={isFullscreen ? "relative flex h-full min-h-0 w-full flex-1 flex-col" : "mx-auto flex max-w-3xl flex-col gap-2 px-4 py-3"}>
             {!isFullscreen ? (
               <p className={`text-xs font-semibold tracking-wide ${tv ? "text-gold" : "text-wood dark:text-gold"}`}>{copy.nowPlaying}</p>
             ) : null}
@@ -501,16 +503,16 @@ export function Browser({
               ref={videoBoxRef}
               className={
                 isFullscreen
-                  ? "relative min-h-0 flex-1 bg-black"
+                  ? "relative h-full min-h-0 w-full flex-1 bg-transparent"
                   : tv
-                    ? "bg-black"
+                    ? "bg-transparent"
                     : "overflow-hidden rounded-xl bg-night"
               }
             >
               <iframe
                 ref={iframeRef}
                 key={active.id}
-                className={isFullscreen ? "h-full w-full transform-gpu" : "aspect-video w-full transform-gpu"}
+                className={isFullscreen ? "block h-full w-full border-0" : "block aspect-video w-full border-0"}
                 src={embedUrl(active.id, { autoplay: true, jsApi: true })}
                 title={active.song}
                 onLoad={() => subscribeYouTubeEvents(iframeRef.current)}
@@ -585,8 +587,8 @@ export function Browser({
               </>
             ) : (
               <div
-                className={`pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pt-12 pb-4 transition-opacity duration-200 sm:px-6 sm:pb-6 ${
-                  hudVisible || !isPlaying ? "opacity-100" : "opacity-0"
+                className={`absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pt-12 pb-4 transition-opacity duration-200 sm:px-6 sm:pb-6 ${
+                  hudVisible || !isPlaying ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
                 }`}
               >
                 <div className="min-w-0 flex-1 pr-2">
