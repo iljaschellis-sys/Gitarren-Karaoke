@@ -154,7 +154,7 @@ export function useTvSpatialNav(
           candidates.find((el) => el.dataset.tv === "search") ??
           candidates[0];
         fallback.focus({ preventScroll: true });
-        fallback.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        fallback.scrollIntoView({ block: "nearest", inline: "nearest" });
         return;
       }
 
@@ -162,7 +162,7 @@ export function useTvSpatialNav(
       if (!next) return;
 
       next.focus({ preventScroll: true });
-      next.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      next.scrollIntoView({ block: "nearest", inline: "nearest" });
 
       const sticky = root.querySelector<HTMLElement>("[data-tv-sticky='true']");
       if (sticky && !sticky.contains(next)) {
